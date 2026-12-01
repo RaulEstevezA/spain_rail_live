@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Mapa de posiciones ferroviarias publicadas por Renfe.">
+    <meta name="description" content="Mapa de posiciones ferroviarias publicadas por Renfe y FGC.">
     <title>Mapa | Spain Rail Live</title>
 
     <!-- Leaflet is pinned to the latest stable 1.x release for predictable CDN delivery. -->
@@ -34,7 +34,7 @@
       <aside class="monitor" aria-label="Monitorización ferroviaria">
         <fieldset>
           <legend>Buscar y filtrar</legend>
-          <label for="query">Identificador de tren o viaje</label>
+          <label for="query">Tren, viaje o línea</label>
           <input id="query" type="search" autocomplete="off" aria-describedby="query-hint">
           <p class="field-hint" id="query-hint">Pulsa Intro para localizar una coincidencia única.</p>
           <label for="status-filter">Estado</label>
@@ -45,27 +45,47 @@
           <button id="locate" type="button" disabled>Localizar en el mapa</button>
           <p id="visible-count">— trenes visibles</p>
         </fieldset>
+        <fieldset>
+          <legend>Operadores</legend>
+          <div class="source-options" id="source-options"></div>
+          <p class="field-hint">Los operadores desmarcados no se consultan.</p>
+        </fieldset>
         <section aria-labelledby="summary">
-          <h2 id="summary">Datos de Renfe</h2>
-          <p id="connection" role="status">Cargando posiciones…</p>
-          <p id="freshness">Esperando la primera recepción.</p>
+          <h2 id="summary">Resumen</h2>
+          <p id="connection">Cargando posiciones…</p>
           <dl class="stats">
             <dt>Total de trenes</dt><dd id="total">—</dd>
-            <dt>Última recepción</dt><dd id="received">—</dd>
-            <dt>Hora indicada por Renfe</dt><dd id="source-time">—</dd>
-            <dt>Desfase entre recepción y hora de Renfe</dt><dd id="offset">—</dd>
-            <dt>Próxima consulta</dt><dd id="next">—</dd>
           </dl>
-          <p id="data-note"></p>
           <button id="refresh" type="button">Actualizar datos</button>
         </section>
         <section aria-labelledby="legend-title">
           <h2 id="legend-title">Leyenda y recuento</h2>
           <dl class="stats" id="legend"></dl>
         </section>
+        <section aria-labelledby="sources-title">
+          <h2 id="sources-title">Fuentes de datos</h2>
+          <div id="source-panels"></div>
+        </section>
+        <template id="source-panel-template">
+          <article class="source-panel">
+            <h3 data-field="name"></h3>
+            <p data-field="status" role="status">Cargando posiciones…</p>
+            <p data-field="freshness">Esperando la primera recepción.</p>
+            <dl class="stats">
+              <dt>Trenes</dt><dd data-field="total">—</dd>
+              <dt>Última recepción</dt><dd data-field="received">—</dd>
+              <dt>Hora indicada por la fuente</dt><dd data-field="source-time">—</dd>
+              <dt>Desfase entre recepción y hora de la fuente</dt><dd data-field="offset">—</dd>
+              <dt>Próxima consulta</dt><dd data-field="next">—</dd>
+            </dl>
+            <p data-field="note"></p>
+          </article>
+        </template>
         <p class="source-note">Datos de <a href="https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md">Renfe Data</a>
+          y de <a href="https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/">Dades Obertes FGC</a>
           (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), normalizados para esta demo independiente
-          sin afiliación con Renfe ni Adif. Consulta fuentes oficiales para planificar viajes.</p>
+          sin afiliación con Renfe, Adif ni FGC. No incluye todos los operadores ferroviarios. Consulta fuentes oficiales
+          para planificar viajes.</p>
       </aside>
       <section class="map-shell" aria-label="Mapa ferroviario">
       <div class="map-actions">
