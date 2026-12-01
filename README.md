@@ -1,6 +1,8 @@
 # Spain Rail Live
 
-Spain Rail Live is an independent demo that shows, on an interactive map, the train positions that Renfe publishes for its high-speed, long-distance and medium-distance services. It is not an official Renfe or Adif service, it does not cover every Spanish rail operator, and it must not be used to plan journeys.
+Spain Rail Live is an independent demo that shows, on an interactive map, the train positions published as open data by two operators: Renfe (high-speed, long-distance and medium-distance services) and Ferrocarrils de la Generalitat de Catalunya (FGC). It is not an official Renfe, Adif or FGC service, it does not cover every Spanish rail operator, and it must not be used to plan journeys.
+
+Only sources that publish real positions are included. Operators that publish timetables but no positions, such as Iryo, Ouigo or Metrovalencia, are deliberately left out instead of estimating where their trains might be.
 
 ## Goals
 
@@ -10,13 +12,15 @@ Spain Rail Live is an independent demo that shows, on an interactive map, the tr
 
 ## Features
 
+- Operator selection in the menu and in the map panel. Unselected operators are never requested, which also saves API calls. The choice is stored in `localStorage`.
 - One marker per physical train, with status colour **and** symbol (`→` in transit, `■` stopped, `↓` approaching, `?` unknown) and a visible legend.
 - Grouping of crowded markers below zoom level 10; selecting a group zooms into it.
-- Popup per train: train ID, trip IDs, status, coordinates, reference stop ID, operator and the Renfe timestamp. Missing fields read "Sin información".
-- Automatic refresh every 15 seconds, manual refresh, no overlapping requests, progressive retry delays and `Retry-After` support.
+- Popup per train with the operator, status, coordinates and every field its source publishes (see [Data sources](#data-sources)). Missing fields read "Sin información".
+- Search by train ID, trip ID or FGC line.
+- Independent polling per operator (Renfe every 15 seconds, FGC every 30 seconds), manual refresh, no overlapping requests, progressive retry delays and `Retry-After` support.
 - Polling pauses while the tab is hidden or the browser is offline, and resumes only when an update is due.
 - Smooth visual transitions between received positions (never extrapolated), disabled with `prefers-reduced-motion`.
-- Statistics panel, connection indicator, last receipt time, Renfe time, measured offset and next update.
+- Statistics panel, combined connection indicator and one status panel per operator with last receipt time, source time, measured offset and next update.
 - Local search by train or trip ID (Enter locates a single match), status filter, visible counter and map centring.
 - Light and dark themes that follow the system until the visitor chooses one, stored in `localStorage`.
 - Responsive layout for desktop, tablet and mobile; keyboard navigation, focus indicators and accessible status messages.
@@ -32,22 +36,25 @@ Spain Rail Live is an independent demo that shows, on an interactive map, the tr
 ## Architecture
 
 ```text
-Browser (GitHub Pages)                Cloudflare Worker                 Renfe
-map.html ── app.js ── polling.js ──▶  spain-rail-live-api  ──(15 s)──▶  gtfsrt.renfe.com
-              │          └ api.js     origin check + cache               vehicle_positions_LD.json
-              └ map.js (Leaflet)
+Browser (GitHub Pages)                       Cloudflare Worker                 Renfe
+map.html ── app.js ── polling.js (Renfe) ──▶ spain-rail-live-api  ──(15 s)──▶  gtfsrt.renfe.com
+              │       polling.js (FGC) ──┐   origin check + cache
+              │          └ api.js        └─────────────────────────────────▶  dadesobertes.fgc.cat
+              └ map.js (Leaflet)                                               (CORS enabled)
 ```
 
 | Module | Responsibility |
 | --- | --- |
-| `config.js` | Endpoint, timings, map options, status labels and symbols |
-| `api.js` | Fetch with timeout and cancellation, HTTP and JSON validation, normalization and de-duplication |
-| `polling.js` | Request scheduling, retries, visibility and network events, connection state |
+| `config.js` | Source catalogue (URL, interval, operator), timings, map options, status labels and symbols |
+| `api.js` | Fetch with timeout and cancellation, HTTP and JSON validation, one normalizer per source, de-duplication |
+| `polling.js` | One poller per source: scheduling, retries, visibility and network events, connection state, `stop()` |
+| `sources.js` | Stored operator selection and the shared checkbox list |
+| `menu.js` | Operator selection on the menu page |
 | `map.js` | Leaflet map, marker reconciliation, grouping, transitions and popups |
 | `app.js` | Statistics, filters, search, freshness messages and controls |
 | `theme.js` | Light and dark theme (classic script so it applies before the first paint) |
 
-Markers are kept in a `Map` keyed by vehicle and updated in place; groups are reused between refreshes, so a refresh does not rebuild the map or its DOM. All feed values are written with `textContent`, never `innerHTML`.
+Every normalizer produces the same train shape, so the map, filters and statistics do not depend on the source. Adding a source means one entry in `SOURCES` and one normalizer. Markers are kept in a `Map` keyed by source and vehicle and updated in place; groups are reused between refreshes, so a refresh does not rebuild the map or its DOM. All feed values are written with `textContent`, never `innerHTML`.
 
 ## Project structure
 
@@ -60,7 +67,9 @@ Markers are kept in a `Map` keyed by vehicle and updated in place; groups are re
 │   ├── app.js
 │   ├── config.js
 │   ├── map.js
+│   ├── menu.js
 │   ├── polling.js
+│   ├── sources.js
 │   └── theme.js
 ├── index.html
 ├── map.html
@@ -68,15 +77,26 @@ Markers are kept in a `Map` keyed by vehicle and updated in place; groups are re
 └── README.md
 ```
 
-## Data source
+## Data sources
+
+### Renfe
 
 The app reads Renfe's [vehicle positions feed for high-speed, long-distance and medium-distance services](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) in [GTFS-Realtime JSON](https://gtfsrt.renfe.com/vehicle_positions_LD.json). Each entity provides a vehicle ID, trip ID, coordinates, a `currentStatus` and, sometimes, a stop ID. Station names, destinations, speeds, delays and arrival estimates are not available, and the app does not invent them.
 
 The feed often lists the same vehicle several times with different trip variants (for example `0518312026-11-30`, `0518322026-11-30` and `0518332026-11-30`) at identical coordinates. The app merges them into one train and lists every trip ID in its popup. Entries without an identifier or with invalid coordinates, including `(0, 0)`, are discarded and counted.
 
+### FGC
+
+The app reads FGC's [Geotren dataset](https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/) through its open data API (`/api/explore/v2.1/catalog/datasets/posicionament-dels-trens/exports/json`). It is not GTFS-Realtime: each record provides the line, coordinates, origin and destination station codes, upcoming stops, the station where the train is parked (if any), whether it runs on time, the unit type and ID, and occupancy per car.
+
+- Status is derived only from published data: a train with a value in `estacionat_a` is shown as stopped, any other as in transit.
+- Station codes (for example `PC` or `NA`) are shown as published; the dataset does not include station names.
+- The dataset carries no timestamp, so freshness is judged by whether the published positions change.
+- The API allows 5,000 requests per day per client. Polling every 30 seconds uses at most 2,880 per day for a visitor who keeps the map open all day.
+
 ## Cloudflare Worker and CORS
 
-Browsers block a page on `github.io` from reading a response from `gtfsrt.renfe.com` unless that server sends CORS headers, which it does not. The Worker at `https://spain-rail-live-api.tevezabella.workers.dev` solves this:
+Browsers block a page on `github.io` from reading a response from another domain unless that server sends CORS headers. The FGC API sends `Access-Control-Allow-Origin: *`, so the browser calls it directly. `gtfsrt.renfe.com` sends no CORS headers, so Renfe data goes through the Worker at `https://spain-rail-live-api.tevezabella.workers.dev` solves this:
 
 1. It accepts only `GET` and `OPTIONS` on `/`, and rejects browser origins that are not in its allow list.
 2. It fetches the Renfe feed with a 10-second timeout and validates its basic GTFS structure.
@@ -104,30 +124,32 @@ No Node.js, npm, dependencies, environment variables or build command are requir
 
 The Renfe header timestamp advances every 15 seconds but has been consistently about 3,600 seconds behind the receipt time. The cause is not confirmed: it may be a time zone error (Spain is UTC+1 in winter) or a real publication delay. If the offset becomes about 7,200 seconds in summer time, a time zone error becomes the likely explanation.
 
-The app therefore keeps the original timestamp without correction, shows both the receipt time and the Renfe time, and displays the measured offset. Freshness is judged by whether the Renfe timestamp keeps advancing and whether new responses keep arriving, never by comparing it with the clock. Positions are not guaranteed to match the current moment.
+This applies to Renfe only; FGC publishes no timestamp. The app therefore keeps the original Renfe timestamp without correction, shows both the receipt time and the Renfe time, and displays the measured offset. Freshness is judged by whether the Renfe timestamp keeps advancing and whether new responses keep arriving, never by comparing it with the clock. Positions are not guaranteed to match the current moment.
 
 ## Known limitations
 
-- Only the services in Renfe's high-speed, long-distance and medium-distance feed are shown; Cercanías and other operators are not.
-- Stop IDs are shown as published, without station names.
+- Only Renfe's high-speed, long-distance and medium-distance feed and FGC are shown. Renfe Cercanías publishes positions too, but its feed has no CORS headers and is slower than the Worker's current 10-second timeout, so it needs Worker changes first. Iryo, Ouigo and other operators publish no open positions.
+- Renfe stop IDs and FGC station codes are shown as published, without station names.
+- FGC data carries no timestamp, so its age cannot be shown.
 - Marker transitions span most of the update interval, so a marker reaches the latest received position shortly before the next update.
 - The OpenStreetMap base map keeps its light style in dark mode.
 - The timestamp offset described above remains unexplained.
 
 ## Data use and attribution
 
-- Train data: [Renfe Data](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data is normalized for display.
+- Train data: [Renfe Data](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) and [Dades Obertes FGC](https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/), both licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data is normalized for display.
 - Base map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), used under the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 - Map library: [Leaflet](https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE), BSD-2-Clause license.
 
-Spain Rail Live has no affiliation with Renfe or Adif. Use official sources to plan journeys.
+Spain Rail Live has no affiliation with Renfe, Adif or FGC. Use official sources to plan journeys.
 
 ## Possible improvements
 
 - Confirm the timestamp offset with the publisher.
 - Show station names by matching stop IDs to an authoritative station dataset.
 - Add a dark base map from a free provider that allows it.
-- Include other Renfe feeds, such as Cercanías, if they become available in the same format.
+- Add Renfe Cercanías through a new Worker route with a longer upstream timeout.
+- Show FGC station names by matching its codes to FGC's static GTFS stops.
 
 ## License
 
