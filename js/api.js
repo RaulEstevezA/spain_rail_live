@@ -13,6 +13,29 @@ const validCoordinates = (latitude, longitude) =>
   Number.isFinite(latitude) && Number.isFinite(longitude) &&
   Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0);
 
+const madridClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Europe/Madrid', hourCycle: 'h23',
+  year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+
+/** Madrid's UTC offset in seconds at an instant: 3600 in winter, 7200 in summer. */
+function madridOffsetSeconds(epochSeconds) {
+  const parts = Object.fromEntries(madridClock.formatToParts(new Date(epochSeconds * 1000))
+    .map(({ type, value }) => [type, Number(value)]));
+  const wallClock = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return Math.round(wallClock / 1000 - epochSeconds);
+}
+
+/**
+ * The Renfe long-distance feed publishes the real UTC instant minus Madrid's UTC offset.
+ * Adding back the offset in force at that moment restores it in winter and in summer.
+ */
+function correctMadridOffset(raw) {
+  if (!/^\d+$/.test(String(raw ?? ''))) return raw;
+  const published = Number(raw);
+  return String(published + madridOffsetSeconds(published + madridOffsetSeconds(published)));
+}
+
 const HTTP_MESSAGES = Object.freeze({
   403: 'La API no permite el acceso desde este origen.',
   429: 'Se alcanzó el límite de peticiones.',
@@ -39,6 +62,8 @@ function parseCercaniasLabel(label) {
 export function normalizeSnapshot(payload, source = 'renfe') {
   const commuter = source === 'cercanias';
   const prefix = commuter ? 'Cercanías' : 'Renfe';
+  const fixTime = SOURCES[source]?.timestampFix === 'madrid-offset'
+    ? correctMadridOffset : (value) => value;
   if (!payload?.header || typeof payload.header !== 'object' ||
       Array.isArray(payload.header) || !Array.isArray(payload.entity)) {
     throw new Error('La respuesta no tiene la estructura GTFS esperada.');
@@ -80,7 +105,7 @@ export function normalizeSnapshot(payload, source = 'renfe') {
       stopId: identifier(vehicle.stopId),
       status: Object.hasOwn(STATUS, vehicle.currentStatus) ? vehicle.currentStatus : 'UNKNOWN',
       // Cercanías reports the time of each position; otherwise the snapshot time applies.
-      timestamp: identifier(vehicle.timestamp) ?? payload.header.timestamp,
+      timestamp: fixTime(identifier(vehicle.timestamp) ?? payload.header.timestamp),
     });
   }
   for (const train of trains.values()) {
@@ -96,7 +121,12 @@ export function normalizeSnapshot(payload, source = 'renfe') {
       ...(commuter ? [['Andén indicado', train.platform]] : []),
     ];
   }
-  return { trains: [...trains.values()], invalid, duplicates, timestamp: payload.header.timestamp };
+  const rawTimestamp = payload.header.timestamp;
+  const timestamp = fixTime(rawTimestamp);
+  return {
+    trains: [...trains.values()], invalid, duplicates, timestamp, rawTimestamp,
+    timestampCorrected: timestamp !== rawTimestamp,
+  };
 }
 
 // FGC publishes upcoming stops as ';'-separated JSON objects: {"parada": "PC"};{"parada": "GR"}
