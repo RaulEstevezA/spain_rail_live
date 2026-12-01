@@ -1,8 +1,13 @@
-/** Serializes requests and manages retry, visibility and network events. */
-import { fetchSnapshot } from './api.js';
-import { UPDATE } from './config.js';
+/** Serializes requests for one data source and manages retry, visibility and network events. */
+import { fetchSource } from './api.js';
+import { SOURCES, UPDATE } from './config.js';
 
-export function startPolling({ onData, onStatus, onSchedule }) {
+/**
+ * Starts polling one source. Returns { refresh, stop }; after stop() the poller makes no
+ * further requests, reports nothing and leaves no listeners or timers behind.
+ */
+export function startPolling(sourceId, { onData, onStatus, onSchedule }) {
+  const { interval } = SOURCES[sourceId];
   let timer;
   let request;
   let failures = 0;
@@ -11,11 +16,12 @@ export function startPolling({ onData, onStatus, onSchedule }) {
   let lastSuccessAt = 0;
   let outcome = null;
   let announced = '';
-  const canPoll = () => !document.hidden && navigator.onLine;
+  let stopped = false;
+  const canPoll = () => !stopped && !document.hidden && navigator.onLine;
 
   // Status regions are announced by screen readers, so only report real changes.
   function report(state, message) {
-    if (message === announced) return;
+    if (stopped || message === announced) return;
     announced = message;
     onStatus(state, message);
   }
@@ -23,7 +29,7 @@ export function startPolling({ onData, onStatus, onSchedule }) {
   function schedule(at) {
     clearTimeout(timer);
     scheduledAt = canPoll() ? at : 0;
-    onSchedule(scheduledAt);
+    if (!stopped) onSchedule(scheduledAt);
     if (scheduledAt) timer = setTimeout(refresh, Math.max(0, at - Date.now()));
   }
 
@@ -40,9 +46,9 @@ export function startPolling({ onData, onStatus, onSchedule }) {
     request = active;
     // Announce the request only on first load or when recovering from another message.
     if (!outcome || announced !== outcome[1]) report('loading', 'Consultando la API…');
-    let next = Date.now() + UPDATE.interval;
+    let next = Date.now() + interval;
     try {
-      const snapshot = await fetchSnapshot(active.signal);
+      const snapshot = await fetchSource(sourceId, active.signal);
       if (active.signal.aborted) return;
       failures = 0;
       allowedAt = 0;
@@ -53,7 +59,7 @@ export function startPolling({ onData, onStatus, onSchedule }) {
     } catch (error) {
       if (!active.signal.aborted) {
         failures++;
-        const delay = Math.min(UPDATE.maxBackoff, UPDATE.interval * 2 ** failures);
+        const delay = Math.min(UPDATE.maxBackoff, interval * 2 ** failures);
         allowedAt = Date.now() + Math.max(delay, error.retryAfter ?? 0);
         next = allowedAt;
         outcome = ['error', error.message];
@@ -79,7 +85,7 @@ export function startPolling({ onData, onStatus, onSchedule }) {
       report('paused', 'Consultas en pausa');
     } else {
       // Returning to the tab only refreshes when the regular update is already due.
-      const due = Math.max(lastSuccessAt + UPDATE.interval, allowedAt);
+      const due = Math.max(lastSuccessAt + interval, allowedAt);
       if (due > Date.now()) {
         if (outcome) report(...outcome);
         schedule(due);
@@ -89,13 +95,25 @@ export function startPolling({ onData, onStatus, onSchedule }) {
     }
   }
 
+  const onPageShow = (event) => {
+    if (event.persisted) resume();
+  };
   document.addEventListener('visibilitychange', resume);
   window.addEventListener('online', resume);
   window.addEventListener('offline', resume);
   window.addEventListener('pagehide', suspend);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) resume();
-  });
+  window.addEventListener('pageshow', onPageShow);
+
+  function stop() {
+    suspend();
+    stopped = true;
+    document.removeEventListener('visibilitychange', resume);
+    window.removeEventListener('online', resume);
+    window.removeEventListener('offline', resume);
+    window.removeEventListener('pagehide', suspend);
+    window.removeEventListener('pageshow', onPageShow);
+  }
+
   resume();
-  return refresh;
+  return { refresh, stop };
 }
