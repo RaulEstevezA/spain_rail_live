@@ -5,6 +5,18 @@
 
 export const API_URL = 'https://spain-rail-live-api.tevezabella.workers.dev';
 
+export const UPDATE = Object.freeze({
+  interval: 15000, timeout: 10000, maxBackoff: 120000, staleAfter: 60000,
+  motionDuration: 650, maxAnimatedDistance: 5000,
+});
+
+export const STATUS = Object.freeze({
+  IN_TRANSIT_TO: 'En circulación',
+  STOPPED_AT: 'Detenido',
+  INCOMING_AT: 'En aproximación',
+  UNKNOWN: 'Desconocido',
+});
+
 export const MAP_CONFIG = Object.freeze({
   containerId: 'rail-map',
   center: Object.freeze([40.2, -3.7]),
