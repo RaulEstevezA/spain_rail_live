@@ -99,6 +99,7 @@ The app reads Renfe's [Cercanías vehicle positions](https://data.renfe.com/data
 - The line and, when present, the platform are read from the vehicle label as published, for example `C1-23574-PLATF.(6)` gives line `C1` and platform `6`.
 - Each position carries its own timestamp, which the popup shows.
 - A train listed under two lines at the same position (for example C3 and C5) is merged and both lines are listed.
+- Some regional trains, such as Rodalies R11 or R14–R17 services, appear in both Renfe feeds. When the same train number is published in both less than 1 km apart, the map shows it once, keeping the Cercanías entry and adding the long-distance trip to its popup. With Cercanías disabled, the long-distance entry is shown again. Equal numbers further apart are different trains (for example, on 1 December 2026, long-distance 14016 near Alcalà de Xivert and a C6 vehicle 14016 near Castelló, 49 km apart) and both are shown.
 
 ### FGC
 
