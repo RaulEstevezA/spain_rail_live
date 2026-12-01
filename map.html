@@ -20,109 +20,117 @@
     <!-- The page shell remains deliberately small so the map is the primary interface. -->
     <header class="app-header">
       <div class="app-header__content">
-        <h1 class="app-header__title">Spain Rail Live</h1>
+        <h1 class="app-header__title home-brand">
+          <svg class="home-brand__icon" viewBox="0 0 32 32" fill="none" stroke="currentColor"
+            stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 13a9 9 0 0 1 18 0v7a5 5 0 0 1-5 5h-8a5 5 0 0 1-5-5zM11 25l-3 4m13-4 3 4M11 6l1 7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-7"/>
+            <circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/>
+            <circle cx="20" cy="20" r="1" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>Spain Rail <span class="home-brand__live">Live</span></span>
+        </h1>
         <p class="connection-badge" id="connection-badge" data-state="loading">
           <span class="connection-badge__dot" aria-hidden="true"></span>
-          <span class="visually-hidden">Estado de la API:</span>
-          <span id="connection-label">Cargando</span>
+          <span class="visually-hidden" data-en="API status:">Estado de la API:</span>
+          <span id="connection-label" data-en="Loading">Cargando</span>
         </p>
         <a class="app-header__back" href="./index.html">
           <svg class="app-header__back-icon" width="16" height="16" viewBox="0 0 16 16" fill="none"
             stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M13 8H3m4-4L3 8l4 4"/>
           </svg>
-          <span class="app-header__back-full">Volver al menú</span>
-          <span class="app-header__back-short">Menú</span>
+          <span class="app-header__back-full" data-en="Back to menu">Volver al menú</span>
+          <span class="app-header__back-short" data-en="Menu">Menú</span>
         </a>
       </div>
     </header>
 
     <main class="workspace">
-      <aside class="monitor" aria-label="Monitorización ferroviaria">
+      <aside class="monitor" aria-label="Monitorización ferroviaria" data-en-label="Railway monitoring">
         <fieldset>
-          <legend>Buscar y filtrar</legend>
-          <label for="query">Tren, viaje o línea</label>
+          <legend data-en="Search and filter">Buscar y filtrar</legend>
+          <label for="query" data-en="Train, trip or line">Tren, viaje o línea</label>
           <input id="query" type="search" autocomplete="off" aria-describedby="query-hint">
-          <p class="field-hint" id="query-hint">Pulsa Intro para localizar una coincidencia única.</p>
-          <label for="status-filter">Estado</label>
-          <select id="status-filter"><option value="">Todos los estados</option></select>
-          <button id="clear" type="button">Limpiar filtros</button>
-          <label for="results">Tren para localizar</label>
-          <select id="results"><option value="">Selecciona un tren</option></select>
-          <button id="locate" type="button" disabled>Localizar en el mapa</button>
-          <p id="visible-count">— trenes visibles</p>
+          <p class="field-hint" id="query-hint" data-en="Press Enter to locate a single match.">Pulsa Intro para localizar una coincidencia única.</p>
+          <label for="status-filter" data-en="Status">Estado</label>
+          <select id="status-filter"><option value="" data-en="All statuses">Todos los estados</option></select>
+          <button id="clear" type="button" data-en="Clear filters">Limpiar filtros</button>
+          <label for="results" data-en="Train to locate">Tren para localizar</label>
+          <select id="results"><option value="" data-en="Select a train">Selecciona un tren</option></select>
+          <button id="locate" type="button" disabled data-en="Locate on map">Localizar en el mapa</button>
+          <p id="visible-count" data-en="— visible trains">— trenes visibles</p>
           <form class="postal-search" id="postal-form" novalidate>
-            <label for="postal-code">Ir a un código postal</label>
+            <label for="postal-code" data-en="Go to a postcode">Ir a un código postal</label>
             <div class="postal-search__row">
               <input id="postal-code" type="text" inputmode="numeric" autocomplete="postal-code"
                 maxlength="5" placeholder="08001" aria-describedby="postal-status">
-              <button type="submit">Ir</button>
+              <button type="submit" data-en="Go">Ir</button>
             </div>
             <p class="field-hint" id="postal-status" role="status"></p>
           </form>
         </fieldset>
         <fieldset>
-          <legend>Operadores</legend>
+          <legend data-en="Operators">Operadores</legend>
           <div class="source-options" id="source-options"></div>
-          <p class="field-hint">Los operadores desmarcados no se consultan.</p>
+          <p class="field-hint" data-en="Only selected operators are queried.">Los operadores desmarcados no se consultan.</p>
         </fieldset>
         <section aria-labelledby="summary">
-          <h2 id="summary">Resumen</h2>
-          <p id="connection">Cargando posiciones…</p>
+          <h2 id="summary" data-en="Overview">Resumen</h2>
+          <p id="connection" data-en="Loading positions…">Cargando posiciones…</p>
           <dl class="stats">
-            <dt>Total de trenes</dt><dd id="total">—</dd>
+            <dt data-en="Total trains">Total de trenes</dt><dd id="total">—</dd>
           </dl>
           <p class="field-hint" id="merge-note"></p>
-          <button id="refresh" type="button">Actualizar datos</button>
+          <button id="refresh" type="button" data-en="Refresh data">Actualizar datos</button>
         </section>
         <section aria-labelledby="sources-title">
-          <h2 id="sources-title">Fuentes de datos</h2>
+          <h2 id="sources-title" data-en="Data sources">Fuentes de datos</h2>
           <div id="source-panels"></div>
         </section>
         <template id="source-panel-template">
           <article class="source-panel">
             <h3 data-field="name"></h3>
-            <p data-field="status" role="status">Cargando posiciones…</p>
-            <p data-field="freshness">Esperando la primera recepción.</p>
+            <p data-field="status" role="status" data-en="Loading positions…">Cargando posiciones…</p>
+            <p data-field="freshness" data-en="Waiting for the first update.">Esperando la primera recepción.</p>
             <dl class="stats">
-              <dt>Trenes</dt><dd data-field="total">—</dd>
-              <dt>Última recepción</dt><dd data-field="received">—</dd>
-              <dt>Hora indicada por la fuente</dt><dd data-field="source-time">—</dd>
+              <dt data-en="Trains">Trenes</dt><dd data-field="total">—</dd>
+              <dt data-en="Last received">Última recepción</dt><dd data-field="received">—</dd>
+              <dt data-en="Source timestamp">Hora indicada por la fuente</dt><dd data-field="source-time">—</dd>
               <div class="stats__row" data-field="raw-row" hidden>
-                <dt>Hora publicada sin corregir</dt><dd data-field="raw-time">—</dd>
+                <dt data-en="Original published timestamp">Hora publicada sin corregir</dt><dd data-field="raw-time">—</dd>
               </div>
-              <dt>Desfase entre recepción y hora de la fuente</dt><dd data-field="offset">—</dd>
-              <dt>Próxima consulta</dt><dd data-field="next">—</dd>
+              <dt data-en="Difference between receipt and source time">Desfase entre recepción y hora de la fuente</dt><dd data-field="offset">—</dd>
+              <dt data-en="Next update">Próxima consulta</dt><dd data-field="next">—</dd>
             </dl>
             <p data-field="note"></p>
           </article>
         </template>
-        <p class="source-note">Datos de Renfe Data (<a href="https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md">larga distancia</a>
-          y <a href="https://data.renfe.com/dataset/ubicacion-vehiculos">Cercanías</a>)
-          y de <a href="https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/">Dades Obertes FGC</a>
-          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), normalizados para esta demo independiente
-          sin afiliación con Renfe, Adif ni FGC. Códigos postales de <a href="https://www.geonames.org/">GeoNames</a>
-          (CC BY 4.0), con ubicación aproximada. No incluye todos los operadores ferroviarios. Consulta fuentes oficiales
-          para planificar viajes.</p>
+        <p class="source-note"><span data-en="Data from Renfe Data">Datos de Renfe Data</span> (<a href="https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md" data-en="long-distance">larga distancia</a>
+          <span data-en="and">y</span> <a href="https://data.renfe.com/dataset/ubicacion-vehiculos">Cercanías</a>)
+          <span data-en="and from">y de</span> <a href="https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/">Dades Obertes FGC</a>
+          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), <span data-en="processed for this independent demo, unaffiliated with Renfe, Adif or FGC. Postcodes from">normalizados para esta demo independiente
+          sin afiliación con Renfe, Adif ni FGC. Códigos postales de</span> <a href="https://www.geonames.org/">GeoNames</a>
+          <span data-en="(CC BY 4.0), with approximate locations. Coverage is limited to selected operators. Use official sources to plan journeys.">(CC BY 4.0), con ubicación aproximada. No incluye todos los operadores ferroviarios. Consulta fuentes oficiales
+          para planificar viajes.</span></p>
       </aside>
-      <section class="map-shell" aria-label="Mapa ferroviario">
+      <section class="map-shell" aria-label="Mapa ferroviario" data-en-label="Railway map">
       <div class="map-actions">
-        <button id="reset-map" type="button">Centrar en España</button>
+        <button id="reset-map" type="button" data-en="Centre on Spain">Centrar en España</button>
         <button id="theme" type="button" hidden>Cambiar tema</button>
       </div>
       <!-- Kept over the map so the meaning of each marker is always in view. -->
       <details class="map-legend" open>
-        <summary>Leyenda</summary>
+        <summary data-en="Legend">Leyenda</summary>
         <dl class="map-legend__list" id="legend"></dl>
         <p class="map-legend__group">
-          <span class="status-symbol status-symbol--cluster" aria-hidden="true">3</span> Grupo de trenes cercanos
+          <span class="status-symbol status-symbol--cluster" aria-hidden="true">3</span> <span data-en="Cluster of nearby trains">Grupo de trenes cercanos</span>
         </p>
       </details>
       <div
         id="rail-map"
         class="map"
         role="region"
-        aria-label="Mapa interactivo de España"
+        aria-label="Mapa interactivo de España" data-en-label="Interactive map of Spain"
       ></div>
       <noscript>
         <p class="no-script">Activa JavaScript para ver el mapa interactivo.</p>
@@ -137,5 +145,12 @@
       crossorigin="anonymous"
     ></script>
     <script type="module" src="./js/app.js"></script>
+    <!-- Cloudflare Web Analytics -->
+    <script
+      type="module"
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon='{"token":"e39c213b71d04ecea667fe1a7c72f355"}'>
+    </script>
+    <!-- End Cloudflare Web Analytics -->
   </body>
 </html>
