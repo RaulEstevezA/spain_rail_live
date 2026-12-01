@@ -104,7 +104,8 @@ function startApplication() {
 
   /*
    * Freshness is judged by whether the source keeps changing, never by comparing its clock
-   * with ours: Renfe's timestamp has an unexplained offset and FGC publishes no timestamp.
+   * with ours: a clock-based test would depend on Renfe's timestamp correction and FGC
+   * publishes no timestamp at all.
    */
   function renderFreshness(source) {
     if (!source.receivedAt) return;
@@ -151,7 +152,10 @@ function startApplication() {
     setText(fields.total, data.trains.length);
     setText(fields.received, formatTime(time));
     const timestamp = timestampMillis(data.timestamp);
-    setText(fields['source-time'], timestamp ? formatTimestamp(data.timestamp) : 'Sin información');
+    setText(fields['source-time'], timestamp
+      ? formatTimestamp(data.timestamp) + (data.timestampCorrected ? ' (corregida)' : '') : 'Sin información');
+    fields['raw-row'].hidden = !data.timestampCorrected;
+    if (data.timestampCorrected) setText(fields['raw-time'], formatTimestamp(data.rawTimestamp));
     setText(fields.offset, timestamp
       ? (time >= timestamp ? '' : '−') + formatDuration(Math.abs(time - timestamp)) : 'Sin información');
     setText(fields.note, [
