@@ -11,10 +11,18 @@
     <!-- The map is loaded only when opened from the menu. -->
     <main class="menu-panel">
       <h1>Spain Rail Live</h1>
-      <p>Consulta las posiciones ferroviarias publicadas por Renfe.</p>
+      <p>Consulta las posiciones ferroviarias publicadas por Renfe y FGC.</p>
+      <fieldset class="menu-panel__sources">
+        <legend>Operadores que quieres ver</legend>
+        <div class="source-options" id="source-options"></div>
+        <p class="field-hint" id="source-hint" aria-live="polite"></p>
+      </fieldset>
       <nav aria-label="Menú principal">
-        <a class="menu-panel__action" href="./map.html">Abrir mapa</a>
+        <a class="menu-panel__action" id="open-map" href="./map.html" aria-describedby="source-hint">Abrir mapa</a>
       </nav>
+      <p class="menu-panel__note">Demo independiente sin afiliación con Renfe, Adif ni FGC. No incluye todos los
+        operadores ferroviarios.</p>
     </main>
+    <script type="module" src="./js/menu.js"></script>
   </body>
 </html>
