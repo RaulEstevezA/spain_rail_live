@@ -18,6 +18,15 @@ export const STATUS = Object.freeze({
   UNKNOWN: 'Desconocido',
 });
 
+// Symbols accompany status colours so the state never depends on colour alone.
+export const STATUS_SYMBOLS = Object.freeze({
+  IN_TRANSIT_TO: '→', STOPPED_AT: '■', INCOMING_AT: '↓', UNKNOWN: '?',
+});
+
+export const CONNECTION_LABELS = Object.freeze({
+  loading: 'Cargando', ok: 'Conectada', error: 'Error de conexión', offline: 'Sin conexión', paused: 'En pausa',
+});
+
 export const MAP_CONFIG = Object.freeze({
   containerId: 'rail-map',
   center: Object.freeze([40.2, -3.7]),
