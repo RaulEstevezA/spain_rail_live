@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Explore railway traffic across Spain on an interactive map.">
-    <title>Map | Spain Rail Live</title>
+    <meta name="description" content="Mapa de posiciones ferroviarias publicadas por Renfe.">
+    <title>Mapa | Spain Rail Live</title>
 
     <!-- Leaflet is pinned to the latest stable 1.x release for predictable CDN delivery. -->
     <link
@@ -14,27 +14,67 @@
       crossorigin="anonymous"
     >
     <link rel="stylesheet" href="./css/styles.css">
+    <script type="module" src="./js/theme.js"></script>
   </head>
-  <body>
+  <body class="dashboard">
     <!-- The page shell remains deliberately small so the map is the primary interface. -->
     <header class="app-header">
       <div class="app-header__content">
-        <p class="app-header__eyebrow">Interactive railway map</p>
         <h1 class="app-header__title">Spain Rail Live</h1>
-        <a class="app-header__back" href="./index.html">Back to menu</a>
+        <a class="app-header__back" href="./index.html">Volver al menú</a>
       </div>
     </header>
 
-    <main class="map-shell">
+    <main class="workspace">
+      <aside class="monitor" aria-label="Monitorización ferroviaria">
+        <fieldset>
+          <legend>Buscar y filtrar</legend>
+          <label for="query">Identificador de tren o viaje</label>
+          <input id="query" type="search" autocomplete="off">
+          <label for="status-filter">Estado</label>
+          <select id="status-filter"><option value="">Todos los estados</option></select>
+          <button id="clear" type="button">Limpiar filtros</button>
+          <label for="results">Viaje para localizar</label>
+          <select id="results"><option value="">Selecciona un viaje</option></select>
+          <button id="locate" type="button" disabled>Localizar en el mapa</button>
+          <p id="visible-count">— viajes visibles</p>
+        </fieldset>
+        <section aria-labelledby="summary">
+          <h2 id="summary">Datos de Renfe</h2>
+          <p id="connection" role="status">Cargando posiciones…</p>
+          <p id="freshness">Esperando la primera recepción.</p>
+          <dl class="stats">
+            <dt>Total de viajes</dt><dd id="total">—</dd>
+            <dt>Última recepción</dt><dd id="received">—</dd>
+            <dt>Hora indicada por Renfe</dt><dd id="source-time">—</dd>
+            <dt>Próxima consulta</dt><dd id="next">—</dd>
+          </dl>
+          <p id="data-note"></p>
+          <button id="refresh" type="button">Actualizar datos</button>
+        </section>
+        <section aria-labelledby="legend-title">
+          <h2 id="legend-title">Leyenda y recuento</h2>
+          <dl class="stats" id="legend"></dl>
+        </section>
+        <p class="source-note">Datos de <a href="https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md">Renfe Data</a>
+          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), normalizados para esta demo independiente
+          sin afiliación con Renfe ni Adif. Consulta fuentes oficiales para planificar viajes.</p>
+      </aside>
+      <section class="map-shell" aria-label="Mapa ferroviario">
+      <div class="map-actions">
+        <button id="reset-map" type="button">Centrar en España</button>
+        <button id="theme" type="button" hidden>Cambiar tema</button>
+      </div>
       <div
         id="rail-map"
         class="map"
         role="region"
-        aria-label="Interactive railway map of Spain"
+        aria-label="Mapa interactivo de España"
       ></div>
       <noscript>
-        <p class="no-script">JavaScript is required to display the interactive map.</p>
+        <p class="no-script">Activa JavaScript para ver el mapa interactivo.</p>
       </noscript>
+      </section>
     </main>
 
     <!-- Leaflet exposes its stable browser API globally; application code remains modular. -->
