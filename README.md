@@ -148,9 +148,13 @@ No Node.js, npm, dependencies, environment variables or build command are requir
 
 ## Timestamp offset
 
-The Renfe header timestamp advances every 15 seconds but has been consistently about 3,600 seconds behind the receipt time. The cause is not confirmed: it may be a time zone error (Spain is UTC+1 in winter) or a real publication delay. If the offset becomes about 7,200 seconds in summer time, a time zone error becomes the likely explanation.
+The timestamp of the long-distance feed advances every 15 seconds but is consistently about 3,600 seconds behind the receipt time. The positions themselves are current: on 1 December 2026 train 14016 was observed approaching Vinaròs at its scheduled time while the feed's timestamp read one hour earlier. The Cercanías feed, from the same publisher, stays within about 30 seconds of the receipt time.
 
-The offset affects only the long-distance feed: the Cercanías feed, from the same publisher, has been within about 30 seconds of the receipt time, and FGC publishes no timestamp. The app therefore keeps the original Renfe timestamp without correction, shows both the receipt time and the Renfe time, and displays the measured offset. Freshness is judged by whether the Renfe timestamp keeps advancing and whether new responses keep arriving, never by comparing it with the clock. Positions are not guaranteed to match the current moment.
+The feed therefore publishes the real UTC instant minus Madrid's UTC offset, as if a UTC time had been converted to UTC a second time. The app corrects only that feed (`timestampFix: 'madrid-offset'` in `config.js`) by adding the Madrid offset in force at that instant: one hour in winter and two in summer. The corrected time is marked "(corregida)" and the published value is shown below it, so the correction stays visible.
+
+The summer behaviour is inferred, not yet observed. If, after the change to summer time, the corrected time runs about one hour ahead of the receipt time, Renfe uses a fixed one-hour offset and the correction must become a constant 3,600 seconds.
+
+Freshness is still judged by whether each source keeps changing and whether new responses keep arriving, never by comparing timestamps with the clock.
 
 ## Known limitations
 
@@ -159,7 +163,7 @@ The offset affects only the long-distance feed: the Cercanías feed, from the sa
 - FGC data carries no timestamp, so its age cannot be shown.
 - Marker transitions span most of the update interval, so a marker reaches the latest received position shortly before the next update.
 - The OpenStreetMap base map keeps its light style in dark mode.
-- The timestamp offset described above remains unexplained.
+- The long-distance timestamp correction has only been verified in winter time.
 
 ## Data use and attribution
 
@@ -172,7 +176,7 @@ Spain Rail Live has no affiliation with Renfe, Adif or FGC. Use official sources
 
 ## Possible improvements
 
-- Confirm the timestamp offset with the publisher.
+- Report the long-distance timestamp error to Renfe Data and remove the correction once it is fixed.
 - Show station names by matching stop IDs to an authoritative station dataset.
 - Add a dark base map from a free provider that allows it.
 - Show FGC station names by matching its codes to FGC's static GTFS stops.
