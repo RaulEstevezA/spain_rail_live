@@ -126,6 +126,45 @@ body {
   color: var(--muted);
 }
 
+.menu-panel__sources {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-16);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.menu-panel__sources legend { font-weight: 600; }
+
+.menu-panel .menu-panel__note {
+  margin-bottom: 0;
+  font-size: 0.875rem;
+}
+
+/* Operator checkboxes shared by the menu and the map panel. */
+.source-options { display: grid; gap: var(--space-4); }
+.source-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-block-size: 36px;
+  cursor: pointer;
+}
+.source-option input {
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.monitor fieldset + fieldset { margin-top: var(--space-16); }
+.source-panel + .source-panel {
+  margin-top: var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px dashed var(--border);
+}
+.source-panel h3 { margin: var(--space-12) 0 0; font-size: 1rem; }
+
 .menu-panel__action {
   display: inline-block;
   padding: var(--space-12) var(--space-16);
@@ -206,6 +245,7 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.field-hint,
 .monitor .field-hint {
   margin: 0;
   color: var(--muted);
@@ -253,7 +293,7 @@ body {
   gap: var(--space-4) var(--space-12);
 }
 .stats dd { margin: 0; text-align: end; }
-.monitor input, .monitor select, .monitor button, .map-actions button {
+.monitor input:not([type="checkbox"]), .monitor select, .monitor button, .map-actions button {
   min-inline-size: 0;
   max-inline-size: 100%;
   min-block-size: 36px;
@@ -321,7 +361,8 @@ button:disabled { color: var(--muted); }
 
 /* Larger hit areas for touch input. */
 @media (pointer: coarse) {
-  .monitor input, .monitor select, .monitor button, .map-actions button { min-block-size: 44px; }
+  .monitor input:not([type="checkbox"]), .monitor select, .monitor button, .map-actions button,
+  .source-option { min-block-size: 44px; }
 }
 
 @media (max-width: 600px) {
