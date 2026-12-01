@@ -3,6 +3,7 @@
  * Owns Leaflet initialisation and keeps mapping concerns out of the application entry point.
  */
 
+import { english, translate } from './map-language.js';
 import { MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 
 /**
@@ -33,6 +34,13 @@ export function initializeMap() {
     maxZoom: MAP_CONFIG.maxZoom,
   }).addTo(map);
 
+  if (!english) {
+    for (const [selector, label] of [['.leaflet-control-zoom-in', 'Acercar'], ['.leaflet-control-zoom-out', 'Alejar']]) {
+      const button = map.getContainer().querySelector(selector);
+      button.title = label;
+      button.setAttribute('aria-label', label);
+    }
+  }
   return map;
 }
 
@@ -116,7 +124,7 @@ export function createTrainLayer(map, formatTimestamp) {
         }));
       }
       cluster.bounds = bounds;
-      setLabel(cluster.marker, entries.length + ' trenes. Ampliar grupo');
+      setLabel(cluster.marker, entries.length + translate(' trenes. Ampliar grupo'));
       used.add(key);
     }
     for (const [key, cluster] of clusters) {
@@ -153,8 +161,9 @@ export function createTrainLayer(map, formatTimestamp) {
     ]) {
       const term = document.createElement('dt');
       const definition = document.createElement('dd');
-      term.textContent = label;
-      definition.textContent = value ?? 'Sin información';
+      term.textContent = translate(label);
+      definition.textContent = value == null ? translate('Sin información')
+        : label === 'Estado' || label === 'En hora' ? translate(value) : value;
       details.append(term, definition);
     }
     return details;
@@ -215,7 +224,7 @@ export function createTrainLayer(map, formatTimestamp) {
         }
       }
       entry.train = train;
-      entry.label = train.title + ' · ' + STATUS[train.status];
+      entry.label = train.title + ' · ' + translate(STATUS[train.status]);
       if (entry.marker.isPopupOpen()) entry.marker.getPopup().update();
     }
     groupMarkers();

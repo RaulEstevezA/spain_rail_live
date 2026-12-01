@@ -5,12 +5,16 @@ import { startPolling } from './polling.js';
 import { findPostalCode, isPostalCode } from './postal.js';
 import { loadEnabledSources, renderSourceOptions } from './sources.js';
 
+import { english, localizeMapPage, translate } from './map-language.js';
+
+localizeMapPage();
+
 const byId = (id) => document.getElementById(id);
-const clock = new Intl.DateTimeFormat('es-ES', {
+const clock = new Intl.DateTimeFormat(english ? 'en-GB' : 'es-ES', {
   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
   timeZone: 'Europe/Madrid', timeZoneName: 'short',
 });
-const formatTime = (time) => time ? clock.format(time) : 'Sin información';
+const formatTime = (time) => time ? clock.format(time) : translate('Sin información');
 const timestampMillis = (raw) => {
   if (typeof raw !== 'number' && !(typeof raw === 'string' && /^\d+$/.test(raw))) return 0;
   const millis = Number(raw) * 1000;
@@ -40,14 +44,14 @@ function startApplication() {
   let optionsSignature = '';
 
   Object.entries(STATUS).forEach(([status, label]) => {
-    filter.add(new Option(label, status));
+    filter.add(new Option(translate(label), status));
     const term = document.createElement('dt');
     const count = document.createElement('dd');
     const symbol = document.createElement('span');
     symbol.className = 'status-symbol ' + status;
     symbol.setAttribute('aria-hidden', 'true');
     symbol.textContent = STATUS_SYMBOLS[status];
-    term.append(symbol, ' ', label);
+    term.append(symbol, ' ', translate(label));
     count.textContent = '—';
     byId('legend').append(term, count);
     counters.set(status, count);
@@ -80,7 +84,7 @@ function startApplication() {
           listLabel: [twin.listLabel, ...train.tripIds].join(' · '),
           details: [...twin.details,
             ['Viaje en larga y media distancia', train.tripIds.join(', ') || null],
-            ['También publicado en', SOURCES.renfe.label]],
+            ['También publicado en', translate(SOURCES.renfe.label)]],
         });
       }
     }
@@ -103,12 +107,12 @@ function startApplication() {
     if (signature !== optionsSignature) {
       optionsSignature = signature;
       const selected = results.value;
-      results.replaceChildren(new Option('Selecciona un tren', ''),
+      results.replaceChildren(new Option(translate('Selecciona un tren'), ''),
         ...options.map(([key, label]) => new Option(label, key)));
       if (options.some(([key]) => key === selected)) results.value = selected;
     }
     locate.disabled = !results.value;
-    setText(byId('visible-count'), anyReceived() ? visible.length + ' trenes visibles' : '— trenes visibles');
+    setText(byId('visible-count'), anyReceived() ? visible.length + translate(' trenes visibles') : translate('— trenes visibles'));
   }
 
   function renderTotals() {
@@ -119,7 +123,7 @@ function startApplication() {
     for (const [status, count] of counters) setText(count, received ? counts[status] : '—');
     setText(byId('total'), received ? trains.length : '—');
     setText(byId('merge-note'), mergedCount
-      ? 'Trenes publicados en dos fuentes y mostrados una sola vez: ' + mergedCount + '.' : '');
+      ? translate('Trenes publicados en dos fuentes y mostrados una sola vez: ') + mergedCount + '.' : '');
   }
 
   // The header badge and summary combine the state of every enabled source.
@@ -133,11 +137,11 @@ function startApplication() {
     else if (states.includes('error')) state = states.includes('ok') ? 'partial' : 'error';
     else state = 'loading';
     byId('connection-badge').dataset.state = state;
-    setText(byId('connection-label'), CONNECTION_LABELS[state]);
+    setText(byId('connection-label'), translate(CONNECTION_LABELS[state]));
     const connected = states.filter((value) => value === 'ok').length;
     setText(byId('connection'), states.length
-      ? connected + ' de ' + states.length + (states.length === 1 ? ' fuente conectada.' : ' fuentes conectadas.')
-      : 'Selecciona al menos un operador para ver trenes.');
+      ? connected + translate(' de ') + states.length + (states.length === 1 ? translate(' fuente conectada.') : translate(' fuentes conectadas.'))
+      : translate('Selecciona al menos un operador para ver trenes.'));
   }
 
   /*
@@ -152,19 +156,19 @@ function startApplication() {
     const timestamp = timestampMillis(source.snapshot.timestamp);
     let message;
     if (now - source.receivedAt > staleAfter) {
-      message = 'Sin datos nuevos desde hace ' + formatDuration(now - source.receivedAt) +
-        '. Se muestran las últimas posiciones recibidas.';
+      message = translate('Sin datos nuevos desde hace ') + formatDuration(now - source.receivedAt) +
+        translate('. Se muestran las últimas posiciones recibidas.');
     } else if (now - source.changedAt > staleAfter) {
-      message = (timestamp ? 'La hora de la fuente no avanza' : 'Las posiciones no cambian') +
-        ' desde hace ' + formatDuration(now - source.changedAt) + '. Podrían estar desactualizadas.';
+      message = (timestamp ? translate('La hora de la fuente no avanza') : translate('Las posiciones no cambian')) +
+        translate(' desde hace ') + formatDuration(now - source.changedAt) + translate('. Podrían estar desactualizadas.');
     } else if (!source.changes) {
       // Nothing can be claimed about updates until a change has actually been observed.
-      message = 'Comprobando si la fuente actualiza sus datos. Las posiciones pueden no corresponder al instante actual.';
+      message = translate('Comprobando si la fuente actualiza sus datos. Las posiciones pueden no corresponder al instante actual.');
     } else if (timestamp) {
-      message = 'La fuente está actualizando los datos. Las posiciones pueden no corresponder al instante actual.';
+      message = translate('La fuente está actualizando los datos. Las posiciones pueden no corresponder al instante actual.');
     } else {
-      message = 'La fuente no indica la hora de sus datos. Las posiciones cambian con normalidad, ' +
-        'pero pueden no corresponder al instante actual.';
+      message = translate('La fuente no indica la hora de sus datos. Las posiciones cambian con normalidad, ') +
+        translate('pero pueden no corresponder al instante actual.');
     }
     setText(source.fields.freshness, message);
   }
@@ -173,7 +177,7 @@ function startApplication() {
     // An empty but valid response is more likely a publishing glitch than an empty network.
     if (!data.trains.length && source.snapshot.trains.length) {
       setText(source.fields.note,
-        'La última respuesta no contiene trenes válidos. Se mantienen las posiciones anteriores.');
+        translate('La última respuesta no contiene trenes válidos. Se mantienen las posiciones anteriores.'));
       return;
     }
     // Sources without a timestamp count as changed when any published position changes.
@@ -191,15 +195,15 @@ function startApplication() {
     setText(fields.received, formatTime(time));
     const timestamp = timestampMillis(data.timestamp);
     setText(fields['source-time'], timestamp
-      ? formatTimestamp(data.timestamp) + (data.timestampCorrected ? ' (corregida)' : '') : 'Sin información');
+      ? formatTimestamp(data.timestamp) + (data.timestampCorrected ? translate(' (corregida)') : '') : translate('Sin información'));
     fields['raw-row'].hidden = !data.timestampCorrected;
     if (data.timestampCorrected) setText(fields['raw-time'], formatTimestamp(data.rawTimestamp));
     setText(fields.offset, timestamp
-      ? (time >= timestamp ? '' : '−') + formatDuration(Math.abs(time - timestamp)) : 'Sin información');
+      ? (time >= timestamp ? '' : '−') + formatDuration(Math.abs(time - timestamp)) : translate('Sin información'));
     setText(fields.note, [
-      data.trains.length ? '' : 'La respuesta no contiene trenes válidos.',
-      data.invalid ? 'Registros omitidos por coordenadas o identificadores inválidos: ' + data.invalid + '.' : '',
-      data.duplicates ? 'Registros repetidos del mismo tren agrupados: ' + data.duplicates + '.' : '',
+      data.trains.length ? '' : translate('La respuesta no contiene trenes válidos.'),
+      data.invalid ? translate('Registros omitidos por coordenadas o identificadores inválidos: ') + data.invalid + '.' : '',
+      data.duplicates ? translate('Registros repetidos del mismo tren agrupados: ') + data.duplicates + '.' : '',
     ].filter(Boolean).join(' '));
     renderFiltered();
     renderTotals();
@@ -210,7 +214,7 @@ function startApplication() {
     const panel = byId('source-panel-template').content.firstElementChild.cloneNode(true);
     const fields = Object.fromEntries([...panel.querySelectorAll('[data-field]')]
       .map((element) => [element.dataset.field, element]));
-    fields.name.textContent = SOURCES[id].label;
+    fields.name.textContent = translate(SOURCES[id].label);
     const source = {
       id, panel, fields, state: 'loading', snapshot: { trains: [], timestamp: null },
       receivedAt: 0, changedAt: 0, changes: 0, signature: '',
@@ -220,7 +224,7 @@ function startApplication() {
       onData: (data, time) => handleData(source, data, time),
       onStatus(state, message) {
         source.state = state;
-        setText(fields.status, message);
+        setText(fields.status, translate(message));
         renderConnection();
       },
       onSchedule: (time) => setText(fields.next, time ? formatTime(time) : '—'),
@@ -245,7 +249,7 @@ function startApplication() {
     renderConnection();
   }
 
-  renderSourceOptions(byId('source-options'), applySources);
+  renderSourceOptions(byId('source-options'), applySources, { formatLabel: translate });
   applySources(loadEnabledSources());
 
   query.addEventListener('input', renderFiltered);
@@ -269,14 +273,14 @@ function startApplication() {
     const code = byId('postal-code').value.trim();
     const status = byId('postal-status');
     if (!isPostalCode(code)) {
-      status.textContent = 'Introduce un código postal español de 5 cifras.';
+      status.textContent = translate('Introduce un código postal español de 5 cifras.');
       return;
     }
-    status.textContent = 'Buscando ' + code + '…';
+    status.textContent = translate('Buscando ') + code + '…';
     try {
       const place = await findPostalCode(code);
       if (!place) {
-        status.textContent = 'No se encontró el código postal ' + code + '.';
+        status.textContent = translate('No se encontró el código postal ') + code + '.';
         return;
       }
       const zoom = place.bounds
@@ -284,9 +288,9 @@ function startApplication() {
           MAP_CONFIG.postalMinZoom), MAP_CONFIG.postalZoom)
         : MAP_CONFIG.postalZoom;
       moveView(map, place.center, zoom);
-      status.textContent = 'Mapa centrado en ' + code + ' · ' + place.name + ' (ubicación aproximada).';
+      status.textContent = translate('Mapa centrado en ') + code + ' · ' + place.name + translate(' (ubicación aproximada).');
     } catch {
-      status.textContent = 'No se pudo cargar el listado de códigos postales. Inténtalo de nuevo.';
+      status.textContent = translate('No se pudo cargar el listado de códigos postales. Inténtalo de nuevo.');
     }
   });
   byId('reset-map').addEventListener('click', () => moveView(map, MAP_CONFIG.center, MAP_CONFIG.zoom));
@@ -299,4 +303,4 @@ function startApplication() {
 }
 
 if (globalThis.L) startApplication();
-else byId('connection').textContent = 'No se pudo cargar el mapa. Recarga la página para volver a intentarlo.';
+else byId('connection').textContent = translate('No se pudo cargar el mapa. Recarga la página para volver a intentarlo.');

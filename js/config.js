@@ -19,6 +19,8 @@ export const SOURCES = Object.freeze({
   renfe: Object.freeze({
     label: 'Renfe · Alta velocidad, larga y media distancia',
     shortLabel: 'Renfe',
+    description: 'Trenes de alta velocidad, larga distancia y media distancia en toda la red.',
+    publisher: 'Renfe Data',
     operator: 'Renfe',
     // Cloudflare Worker proxy: the Renfe feed sends no CORS headers.
     url: 'https://spain-rail-live-api.tevezabella.workers.dev',
@@ -32,6 +34,8 @@ export const SOURCES = Object.freeze({
   cercanias: Object.freeze({
     label: 'Renfe · Cercanías y Rodalies',
     shortLabel: 'Cercanías',
+    description: 'Trenes de Cercanías y Rodalies en los núcleos urbanos.',
+    publisher: 'Renfe Data',
     operator: 'Renfe',
     // Same Worker, separate route: this feed sends no CORS headers either.
     url: 'https://spain-rail-live-api.tevezabella.workers.dev/cercanias',
@@ -43,6 +47,8 @@ export const SOURCES = Object.freeze({
   fgc: Object.freeze({
     label: 'FGC · Ferrocarrils de la Generalitat de Catalunya',
     shortLabel: 'FGC',
+    description: 'Líneas urbanas, suburbanas y regionales de FGC en Cataluña.',
+    publisher: 'Dades Obertes FGC',
     operator: 'Ferrocarrils de la Generalitat de Catalunya (FGC)',
     // Open data API with CORS enabled; limited to 5,000 requests per day and client.
     // FGC republishes the dataset every 2 minutes, so polling each minute keeps the delay

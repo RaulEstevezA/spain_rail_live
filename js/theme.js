@@ -17,7 +17,11 @@
     const dark = preference === 'dark' || (preference !== 'light' && system.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const button = document.getElementById('theme');
-    if (button) button.textContent = dark ? 'Modo claro' : 'Modo oscuro';
+    if (button) {
+      const english = document.documentElement.lang === 'en';
+      button.textContent = dark ? (english ? 'Light mode' : 'Modo claro')
+        : (english ? 'Dark mode' : 'Modo oscuro');
+    }
   };
 
   system.addEventListener('change', applyTheme);

@@ -30,13 +30,14 @@ export function saveEnabledSources(ids) {
 
 /**
  * Renders one checkbox per source into `container` and reports every change.
+ * `detailed` renders the menu's card layout.
  * Labels come from configuration, never from remote data.
  */
-export function renderSourceOptions(container, onChange) {
+export function renderSourceOptions(container, onChange, { detailed = false, formatLabel = (label) => label } = {}) {
   const enabled = new Set(loadEnabledSources());
   for (const [id, source] of Object.entries(SOURCES)) {
     const label = document.createElement('label');
-    label.className = 'source-option';
+    label.className = detailed ? 'source-card' : 'source-option';
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = id;
@@ -46,7 +47,13 @@ export function renderSourceOptions(container, onChange) {
       saveEnabledSources(ids);
       onChange?.(ids);
     });
-    label.append(input, ' ', source.label);
+    if (detailed) {
+      const name = document.createElement('strong');
+      name.textContent = source.label;
+      label.append(input, name);
+    } else {
+      label.append(input, ' ', formatLabel(source.label));
+    }
     container.append(label);
   }
 }
