@@ -24,6 +24,17 @@ export const SOURCES = Object.freeze({
     staleAfter: 60000,
     dataUrl: 'https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md',
   }),
+  cercanias: Object.freeze({
+    label: 'Renfe · Cercanías y Rodalies',
+    shortLabel: 'Cercanías',
+    operator: 'Renfe',
+    // Same Worker, separate route: this feed sends no CORS headers either.
+    url: 'https://spain-rail-live-api.tevezabella.workers.dev/cercanias',
+    // Renfe republishes this feed about every 20 seconds and the Worker caches it as long.
+    interval: 20000,
+    staleAfter: 80000,
+    dataUrl: 'https://data.renfe.com/dataset/ubicacion-vehiculos',
+  }),
   fgc: Object.freeze({
     label: 'FGC · Ferrocarrils de la Generalitat de Catalunya',
     shortLabel: 'FGC',
@@ -68,6 +79,8 @@ export const MAP_CONFIG = Object.freeze({
   flyDuration: 0.8,
   clusterMaxZoom: 10,
   clusterCellSize: 44,
+  // Markers are rendered within the viewport plus this share of its size on each side.
+  renderMargin: 0.5,
   focusMaxZoom: 13,
   tileLayer: Object.freeze({
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
