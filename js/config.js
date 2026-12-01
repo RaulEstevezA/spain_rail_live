@@ -20,6 +20,9 @@ export const SOURCES = Object.freeze({
     operator: 'Renfe',
     // Cloudflare Worker proxy: the Renfe feed sends no CORS headers.
     url: 'https://spain-rail-live-api.tevezabella.workers.dev',
+    // This feed's timestamp runs behind by Madrid's UTC offset (positions themselves are
+    // current), so the offset in force at that moment is added back. See README.
+    timestampFix: 'madrid-offset',
     interval: 15000,
     staleAfter: 60000,
     dataUrl: 'https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md',
