@@ -323,6 +323,8 @@ body {
   gap: var(--space-4) var(--space-12);
 }
 .stats dd { margin: 0; text-align: end; }
+/* Optional rows wrap their dt/dd pair; when shown they join the parent grid. */
+.stats__row:not([hidden]) { display: contents; }
 .monitor input:not([type="checkbox"]), .monitor select, .monitor button, .map-actions button {
   min-inline-size: 0;
   max-inline-size: 100%;
