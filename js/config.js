@@ -7,6 +7,8 @@ export const UPDATE = Object.freeze({
   timeout: 10000, maxBackoff: 120000, freshnessCheck: 5000,
   // Transitions span this share of each source's interval so markers glide instead of jumping.
   motionShare: 0.8, maxAnimatedDistance: 5000,
+  // Some regional trains appear in both Renfe feeds; same number this close means same train.
+  crossFeedMergeDistance: 1000,
 });
 
 /*
