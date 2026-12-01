@@ -270,6 +270,17 @@ button:disabled { color: var(--muted); }
   color: white;
   font-weight: 700;
 }
+/* Markers fade in when grouping changes instead of popping into place. */
+.leaflet-marker-icon.train-marker { animation: marker-in 0.16s ease-out; }
+@keyframes marker-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-marker-icon.train-marker { animation: none; }
+}
+.train-cluster {
+  border-radius: 50%;
+  background: #1f2937;
+  font-size: 0.875rem;
+}
 .status-symbol {
   display: inline-block;
   min-inline-size: 1.25rem;
