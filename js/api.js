@@ -1,7 +1,10 @@
 /**
- * Fetches and normalizes Renfe vehicle snapshots.
+ * Fetches and normalizes vehicle snapshots from every configured data source.
+ * Every train keeps the same shape regardless of its source:
+ * { key, source, trainId, tripIds, latitude, longitude, status, stopId, timestamp,
+ *   title, search, details: [[label, value], ...] }
  */
-import { API_URL, STATUS, UPDATE } from './config.js';
+import { SOURCES, STATUS, UPDATE } from './config.js';
 
 const identifier = (value) => typeof value === 'string' && value.trim() ? value.trim() : null;
 
@@ -40,7 +43,8 @@ export function normalizeSnapshot(payload) {
     const trainId = identifier(vehicle.vehicle?.id);
     const tripId = identifier(vehicle.trip?.tripId);
     const entityId = identifier(entity.id);
-    const key = trainId ? 'train:' + trainId : entityId ? 'entity:' + entityId : tripId && 'trip:' + tripId;
+    const id = trainId ? 'train:' + trainId : entityId ? 'entity:' + entityId : tripId && 'trip:' + tripId;
+    const key = id && 'renfe:' + id;
     const { latitude, longitude } = vehicle.position ?? {};
     if (!key || !validCoordinates(latitude, longitude)) {
       invalid++;
@@ -54,17 +58,104 @@ export function normalizeSnapshot(payload) {
       continue;
     }
     trains.set(key, {
-      key, trainId, latitude, longitude,
+      key, source: 'renfe', trainId, latitude, longitude,
       tripIds: tripId ? [tripId] : [],
       stopId: identifier(vehicle.stopId),
       status: Object.hasOwn(STATUS, vehicle.currentStatus) ? vehicle.currentStatus : 'UNKNOWN',
+      timestamp: payload.header.timestamp,
     });
+  }
+  for (const train of trains.values()) {
+    train.title = 'Renfe · ' + (train.trainId ?? train.tripIds[0] ?? 'sin identificador');
+    train.listLabel = 'Renfe · ' + ([train.trainId, ...train.tripIds].filter(Boolean).join(' · ') ||
+      'sin identificador');
+    train.search = [train.trainId, ...train.tripIds].filter(Boolean).join(' ').toLowerCase();
+    train.details = [
+      ['Tren', train.trainId],
+      [train.tripIds.length > 1 ? 'Viajes' : 'Viaje', train.tripIds.join(', ') || null],
+      ['Estación de referencia (ID)', train.stopId],
+    ];
   }
   return { trains: [...trains.values()], invalid, duplicates, timestamp: payload.header.timestamp };
 }
 
-/** Requests one snapshot with a deadline and optional caller cancellation. */
-export async function fetchSnapshot(signal) {
+// FGC publishes upcoming stops as ';'-separated JSON objects: {"parada": "PC"};{"parada": "GR"}
+function parseFgcStops(raw) {
+  if (typeof raw !== 'string') return [];
+  return raw.split(';').map((part) => {
+    try {
+      return identifier(JSON.parse(part)?.parada);
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+}
+
+const FGC_PUNCTUALITY = Object.freeze({ True: 'Sí', False: 'No' });
+const FGC_CARS = Object.freeze([['MI', 'ocupacio_mi_percent'], ['RI', 'ocupacio_ri_percent'],
+  ['M1', 'ocupacio_m1_percent'], ['M2', 'ocupacio_m2_percent']]);
+
+/**
+ * Converts the FGC Geotren dataset into trains. Station codes are shown as published,
+ * because the dataset does not include station names. FGC reports no data timestamp.
+ */
+export function normalizeFgc(payload) {
+  if (!Array.isArray(payload)) throw new Error('La respuesta de FGC no tiene la estructura esperada.');
+  const trains = new Map();
+  let invalid = 0;
+  let duplicates = 0;
+  for (const record of payload) {
+    const unit = identifier(record?.ut);
+    const recordId = identifier(record?.id);
+    const id = unit ?? recordId;
+    const latitude = record?.geo_point_2d?.lat;
+    const longitude = record?.geo_point_2d?.lon;
+    if (!id || !validCoordinates(latitude, longitude)) {
+      invalid++;
+      continue;
+    }
+    const key = 'fgc:' + id;
+    if (trains.has(key)) {
+      duplicates++;
+      continue;
+    }
+    const line = identifier(record.lin);
+    const stoppedAt = identifier(record.estacionat_a);
+    const nextStops = parseFgcStops(record.properes_parades);
+    const occupancy = FGC_CARS.map(([car, field]) => {
+      const value = identifier(record[field]);
+      return value && /^\d{1,3}$/.test(value) ? car + ' ' + value + ' %' : null;
+    }).filter(Boolean);
+    trains.set(key, {
+      key, source: 'fgc', trainId: unit, latitude, longitude, tripIds: [],
+      status: stoppedAt ? 'STOPPED_AT' : 'IN_TRANSIT_TO',
+      stopId: stoppedAt ?? nextStops[0] ?? null,
+      timestamp: null,
+      title: 'FGC · ' + ([line, identifier(record.desti) && '→ ' + identifier(record.desti)]
+        .filter(Boolean).join(' ') || id),
+      listLabel: ['FGC', [line, identifier(record.desti)].filter(Boolean).join(' → '), unit]
+        .filter(Boolean).join(' · '),
+      search: [line, unit, recordId].filter(Boolean).join(' ').toLowerCase(),
+      details: [
+        ['Línea', line],
+        ['Origen (código)', identifier(record.origen)],
+        ['Destino (código)', identifier(record.desti)],
+        ['Estacionado en (código)', stoppedAt],
+        ['Próximas paradas (códigos)', nextStops.join(', ') || null],
+        ['En hora', FGC_PUNCTUALITY[record.en_hora] ?? null],
+        ['Tipo de unidad', identifier(record.tipus_unitat)],
+        ['Unidad (ID)', unit],
+        ['Ocupación por coche', occupancy.join(' · ') || null],
+      ],
+    });
+  }
+  return { trains: [...trains.values()], invalid, duplicates, timestamp: null };
+}
+
+const NORMALIZERS = Object.freeze({ renfe: normalizeSnapshot, fgc: normalizeFgc });
+
+/** Requests one snapshot of a source with a deadline and optional caller cancellation. */
+export async function fetchSource(sourceId, signal) {
   const request = new AbortController();
   const cancel = () => request.abort();
   const deadline = setTimeout(() => request.abort(new DOMException('Timeout', 'TimeoutError')), UPDATE.timeout);
@@ -73,7 +164,7 @@ export async function fetchSnapshot(signal) {
   try {
     let response;
     try {
-      response = await fetch(API_URL, { signal: request.signal });
+      response = await fetch(SOURCES[sourceId].url, { signal: request.signal });
     } catch (error) {
       if (request.signal.aborted) throw error;
       throw new Error('No se pudo conectar con la API.');
@@ -92,7 +183,7 @@ export async function fetchSnapshot(signal) {
       if (request.signal.aborted) throw error;
       throw new Error('La API devolvió un JSON inválido.');
     }
-    return normalizeSnapshot(payload);
+    return NORMALIZERS[sourceId](payload);
   } catch (error) {
     if (request.signal.reason?.name === 'TimeoutError') {
       throw new Error('La API tardó demasiado en responder.');
