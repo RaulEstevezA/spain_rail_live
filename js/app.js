@@ -1,5 +1,5 @@
 /** Connects the dashboard controls, train layer and polling lifecycle. */
-import { createTrainLayer, initializeMap } from './map.js';
+import { createTrainLayer, initializeMap, moveView } from './map.js';
 import { MAP_CONFIG, STATUS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
 
@@ -126,8 +126,7 @@ function startApplication() {
     query.value = filter.value = results.value = '';
     renderFiltered();
   });
-  byId('reset-map').addEventListener('click', () =>
-    map.setView(MAP_CONFIG.center, MAP_CONFIG.zoom, { animate: false }));
+  byId('reset-map').addEventListener('click', () => moveView(map, MAP_CONFIG.center, MAP_CONFIG.zoom));
   byId('refresh').addEventListener('click', refresh);
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(map.getContainer());
   // Freshness depends on elapsed time, so it is re-evaluated even when no response arrives.

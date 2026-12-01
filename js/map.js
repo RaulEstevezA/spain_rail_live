@@ -21,6 +21,9 @@ export function initializeMap() {
     zoom: MAP_CONFIG.zoom,
     minZoom: MAP_CONFIG.minZoom,
     maxZoom: MAP_CONFIG.maxZoom,
+    zoomSnap: MAP_CONFIG.zoomSnap,
+    zoomDelta: MAP_CONFIG.zoomDelta,
+    wheelPxPerZoomLevel: MAP_CONFIG.wheelPxPerZoomLevel,
     zoomControl: true,
     scrollWheelZoom: true,
   });
@@ -34,45 +37,86 @@ export function initializeMap() {
 }
 
 const symbols = { IN_TRANSIT_TO: '→', STOPPED_AT: '■', INCOMING_AT: '↓', UNKNOWN: '?' };
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Reconciles markers by journey ID and keeps selected popups in sync. */
+/** Moves the viewport with a short flight unless the visitor prefers reduced motion. */
+export function moveView(map, center, zoom) {
+  if (reducedMotion.matches) map.setView(center, zoom, { animate: false });
+  else map.flyTo(center, zoom, { duration: MAP_CONFIG.flyDuration });
+}
+
+/** Reconciles train markers by key, groups crowded ones and keeps open popups in sync. */
 export function createTrainLayer(map, formatTimestamp) {
   const markers = new Map();
+  const clusters = new Map();
+  const moving = new Map();
   const layer = L.layerGroup().addTo(map);
-  const clusters = L.layerGroup().addTo(map);
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let frame = 0;
 
-  // Group crowded markers in world-pixel cells so panning keeps groups stable.
+  function setLabel(marker, label) {
+    const element = marker.getElement();
+    if (element && element.getAttribute('aria-label') !== label) element.setAttribute('aria-label', label);
+  }
+
+  function zoomToCluster(cluster) {
+    const fitted = map.getBoundsZoom(cluster.bounds, false, L.point(80, 80));
+    const zoom = Math.min(Math.max(fitted, MAP_CONFIG.clusterMaxZoom), MAP_CONFIG.focusMaxZoom);
+    moveView(map, cluster.bounds.getCenter(), zoom);
+  }
+
+  /*
+   * Groups markers that share a screen cell below the clustering zoom. Cluster markers are
+   * kept between calls and only updated when their count or position changes, so refreshes
+   * and zoom changes do not rebuild the DOM.
+   */
   function groupMarkers() {
-    clusters.clearLayers();
+    const zoom = map.getZoom();
+    const grouping = zoom < MAP_CONFIG.clusterMaxZoom;
     const cells = new Map();
     for (const entry of markers.values()) {
-      const { latitude, longitude } = entry.train;
-      const point = map.project([latitude, longitude]);
-      const key = map.getZoom() < 10
-        ? Math.floor(point.x / 44) + ':' + Math.floor(point.y / 44)
-        : entry.train.key;
+      let key = entry.key;
+      if (grouping) {
+        const point = map.project([entry.train.latitude, entry.train.longitude], zoom);
+        key = 'cell:' + zoom + ':' + Math.floor(point.x / MAP_CONFIG.clusterCellSize) + ':' +
+          Math.floor(point.y / MAP_CONFIG.clusterCellSize);
+      }
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(entry);
     }
-    for (const entries of cells.values()) {
+    const used = new Set();
+    for (const [key, entries] of cells) {
       if (entries.length === 1) {
-        layer.addLayer(entries[0].marker);
-        const element = entries[0].marker.getElement();
-        element.setAttribute('aria-label', entries[0].label);
+        const [entry] = entries;
+        if (!layer.hasLayer(entry.marker)) layer.addLayer(entry.marker);
+        setLabel(entry.marker, entry.label);
         continue;
       }
-      const bounds = L.latLngBounds(entries.map(({ train }) => [train.latitude, train.longitude]));
       for (const entry of entries) layer.removeLayer(entry.marker);
-      const cluster = L.marker(bounds.getCenter(), {
-        icon: L.divIcon({ className: 'train-marker', html: String(entries.length), iconSize: [36, 36] }),
-      }).addTo(clusters);
-      cluster.getElement().setAttribute('aria-label', entries.length + ' viajes. Ampliar grupo');
-      cluster.on('click', () => map.fitBounds(bounds, { maxZoom: 10, animate: false, padding: [40, 40] }));
-      // Nearby points may fit without zooming enough to separate their icons.
-      cluster.on('click', () => {
-        if (map.getZoom() < 10) map.setZoom(10, { animate: false });
-      });
+      const bounds = L.latLngBounds(entries.map(({ train }) => [train.latitude, train.longitude]));
+      const center = bounds.getCenter();
+      let cluster = clusters.get(key);
+      if (!cluster) {
+        cluster = { marker: L.marker(center), count: 0 };
+        cluster.marker.on('click', () => zoomToCluster(cluster));
+        clusters.set(key, cluster);
+        layer.addLayer(cluster.marker);
+      } else if (!cluster.marker.getLatLng().equals(center)) {
+        cluster.marker.setLatLng(center);
+      }
+      if (cluster.count !== entries.length) {
+        cluster.count = entries.length;
+        cluster.marker.setIcon(L.divIcon({
+          className: 'train-marker train-cluster', html: String(entries.length), iconSize: [36, 36],
+        }));
+      }
+      cluster.bounds = bounds;
+      setLabel(cluster.marker, entries.length + ' trenes. Ampliar grupo');
+      used.add(key);
+    }
+    for (const [key, cluster] of clusters) {
+      if (used.has(key)) continue;
+      layer.removeLayer(cluster.marker);
+      clusters.delete(key);
     }
   }
   map.on('zoomend', groupMarkers);
@@ -107,46 +151,57 @@ export function createTrainLayer(map, formatTimestamp) {
     return details;
   }
 
+  // One shared animation frame drives every transition between received positions.
+  function step(now) {
+    const finish = reducedMotion.matches;
+    for (const [entry, motion] of moving) {
+      const progress = finish ? 1 : Math.min(1, (now - motion.start) / UPDATE.motionDuration);
+      entry.marker.setLatLng([
+        motion.from.lat + (motion.to.lat - motion.from.lat) * progress,
+        motion.from.lng + (motion.to.lng - motion.from.lng) * progress,
+      ]);
+      if (progress === 1) moving.delete(entry);
+    }
+    frame = moving.size ? requestAnimationFrame(step) : 0;
+  }
+
+  /*
+   * Interpolates only between the previous and the newly received coordinates; it never
+   * extrapolates. Hidden, grouped, sub-pixel or implausibly long moves are applied directly.
+   */
   function move(entry, target) {
-    cancelAnimationFrame(entry.frame);
-    const origin = entry.marker.getLatLng();
-    const distance = map.distance(origin, target);
-    if (reducedMotion.matches || distance > UPDATE.maxAnimatedDistance || !distance) {
-      entry.marker.setLatLng(target);
+    const from = entry.marker.getLatLng();
+    const to = L.latLng(target);
+    const pixels = map.latLngToLayerPoint(from).distanceTo(map.latLngToLayerPoint(to));
+    const visible = layer.hasLayer(entry.marker) && map.getBounds().pad(0.2).contains(to);
+    if (reducedMotion.matches || !visible || pixels < 1 || map.distance(from, to) > UPDATE.maxAnimatedDistance) {
+      moving.delete(entry);
+      entry.marker.setLatLng(to);
       return;
     }
-    const start = performance.now();
-    function animate(now) {
-      const progress = reducedMotion.matches ? 1 : Math.min(1, (now - start) / UPDATE.motionDuration);
-      entry.marker.setLatLng([
-        origin.lat + (target[0] - origin.lat) * progress,
-        origin.lng + (target[1] - origin.lng) * progress,
-      ]);
-      if (progress < 1) entry.frame = requestAnimationFrame(animate);
-    }
-    entry.frame = requestAnimationFrame(animate);
+    moving.set(entry, { from, to, start: performance.now() });
+    frame ||= requestAnimationFrame(step);
   }
 
   function render(trains, timestamp) {
     const visible = new Set(trains.map((train) => train.key));
     for (const [key, entry] of markers) {
       if (visible.has(key)) continue;
-      cancelAnimationFrame(entry.frame);
+      moving.delete(entry);
       layer.removeLayer(entry.marker);
       markers.delete(key);
     }
     for (const train of trains) {
-      const target = [train.latitude, train.longitude];
       let entry = markers.get(train.key);
       if (!entry) {
-        const marker = L.marker(target, { icon: icon(train.status) }).addTo(layer);
-        marker.bindPopup(() => popup(entry.train, entry.timestamp));
-        entry = { marker };
+        entry = { key: train.key, marker: L.marker([train.latitude, train.longitude], { icon: icon(train.status) }) };
+        const created = entry;
+        entry.marker.bindPopup(() => popup(created.train, created.timestamp));
         markers.set(train.key, entry);
       } else {
         if (entry.train.status !== train.status) entry.marker.setIcon(icon(train.status));
         if (entry.train.latitude !== train.latitude || entry.train.longitude !== train.longitude) {
-          move(entry, target);
+          move(entry, [train.latitude, train.longitude]);
         }
       }
       entry.train = train;
@@ -161,8 +216,11 @@ export function createTrainLayer(map, formatTimestamp) {
   function focus(key) {
     const entry = markers.get(key);
     if (!entry) return;
-    map.setView([entry.train.latitude, entry.train.longitude], Math.max(10, map.getZoom()), { animate: false });
-    entry.marker.openPopup();
+    // The popup opens once the flight ends and the marker is no longer grouped.
+    map.once('moveend', () => {
+      if (markers.get(key) === entry && layer.hasLayer(entry.marker)) entry.marker.openPopup();
+    });
+    moveView(map, entry.marker.getLatLng(), Math.max(map.getZoom(), MAP_CONFIG.clusterMaxZoom));
   }
 
   return { render, focus };

@@ -7,7 +7,8 @@ export const API_URL = 'https://spain-rail-live-api.tevezabella.workers.dev';
 
 export const UPDATE = Object.freeze({
   interval: 15000, timeout: 10000, maxBackoff: 120000, staleAfter: 60000, freshnessCheck: 5000,
-  motionDuration: 650, maxAnimatedDistance: 5000,
+  // Transitions span most of the update interval so markers glide instead of jumping.
+  motionDuration: 12000, maxAnimatedDistance: 5000,
 });
 
 export const STATUS = Object.freeze({
@@ -23,6 +24,14 @@ export const MAP_CONFIG = Object.freeze({
   zoom: 6,
   minZoom: 5,
   maxZoom: 19,
+  // Fractional steps make trackpad and wheel zooming continuous.
+  zoomSnap: 0.25,
+  zoomDelta: 0.5,
+  wheelPxPerZoomLevel: 120,
+  flyDuration: 0.8,
+  clusterMaxZoom: 10,
+  clusterCellSize: 44,
+  focusMaxZoom: 13,
   tileLayer: Object.freeze({
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution:
