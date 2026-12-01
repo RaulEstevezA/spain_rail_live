@@ -3,7 +3,7 @@
  * Owns Leaflet initialisation and keeps mapping concerns out of the application entry point.
  */
 
-import { MAP_CONFIG, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+import { MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 
 /**
  * Creates the interactive map and adds the configured base layer.
@@ -134,16 +134,16 @@ export function createTrainLayer(map, formatTimestamp) {
     });
   }
 
-  function popup(train, timestamp) {
+  // Common fields first, then the ones only this train's source publishes.
+  function popup(train) {
     const details = document.createElement('dl');
-    for (const [label, value] of Object.entries({
-      Tren: train.trainId,
-      [train.tripIds.length > 1 ? 'Viajes' : 'Viaje']: train.tripIds.join(', ') || null,
-      Estado: STATUS[train.status],
-      Latitud: train.latitude, Longitud: train.longitude,
-      'Estación de referencia (ID)': train.stopId, Operador: 'Renfe',
-      'Hora indicada por Renfe': formatTimestamp(timestamp),
-    })) {
+    for (const [label, value] of [
+      ['Operador', SOURCES[train.source].operator],
+      ['Estado', STATUS[train.status]],
+      ...train.details,
+      ['Latitud', train.latitude], ['Longitud', train.longitude],
+      ['Hora indicada por la fuente', train.timestamp ? formatTimestamp(train.timestamp) : null],
+    ]) {
       const term = document.createElement('dt');
       const definition = document.createElement('dd');
       term.textContent = label;
@@ -157,7 +157,7 @@ export function createTrainLayer(map, formatTimestamp) {
   function step(now) {
     const finish = reducedMotion.matches;
     for (const [entry, motion] of moving) {
-      const progress = finish ? 1 : Math.min(1, (now - motion.start) / UPDATE.motionDuration);
+      const progress = finish ? 1 : Math.min(1, (now - motion.start) / motion.duration);
       entry.marker.setLatLng([
         motion.from.lat + (motion.to.lat - motion.from.lat) * progress,
         motion.from.lng + (motion.to.lng - motion.from.lng) * progress,
@@ -171,7 +171,7 @@ export function createTrainLayer(map, formatTimestamp) {
    * Interpolates only between the previous and the newly received coordinates; it never
    * extrapolates. Hidden, grouped, sub-pixel or implausibly long moves are applied directly.
    */
-  function move(entry, target) {
+  function move(entry, target, duration) {
     const from = entry.marker.getLatLng();
     const to = L.latLng(target);
     const pixels = map.latLngToLayerPoint(from).distanceTo(map.latLngToLayerPoint(to));
@@ -181,11 +181,11 @@ export function createTrainLayer(map, formatTimestamp) {
       entry.marker.setLatLng(to);
       return;
     }
-    moving.set(entry, { from, to, start: performance.now() });
+    moving.set(entry, { from, to, duration, start: performance.now() });
     frame ||= requestAnimationFrame(step);
   }
 
-  function render(trains, timestamp) {
+  function render(trains) {
     const visible = new Set(trains.map((train) => train.key));
     for (const [key, entry] of markers) {
       if (visible.has(key)) continue;
@@ -198,18 +198,17 @@ export function createTrainLayer(map, formatTimestamp) {
       if (!entry) {
         entry = { key: train.key, marker: L.marker([train.latitude, train.longitude], { icon: icon(train.status) }) };
         const created = entry;
-        entry.marker.bindPopup(() => popup(created.train, created.timestamp));
+        entry.marker.bindPopup(() => popup(created.train));
         markers.set(train.key, entry);
       } else {
         if (entry.train.status !== train.status) entry.marker.setIcon(icon(train.status));
         if (entry.train.latitude !== train.latitude || entry.train.longitude !== train.longitude) {
-          move(entry, [train.latitude, train.longitude]);
+          // Each source moves over most of its own update interval.
+          move(entry, [train.latitude, train.longitude], SOURCES[train.source].interval * UPDATE.motionShare);
         }
       }
       entry.train = train;
-      entry.timestamp = timestamp;
-      entry.label = 'Tren ' + (train.trainId ?? train.tripIds[0] ?? 'sin identificador') +
-        ' · ' + STATUS[train.status];
+      entry.label = train.title + ' · ' + STATUS[train.status];
       if (entry.marker.isPopupOpen()) entry.marker.getPopup().update();
     }
     groupMarkers();
