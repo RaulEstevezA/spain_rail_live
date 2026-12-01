@@ -219,6 +219,8 @@ body {
 .monitor p { margin-block: var(--space-12); }
 .monitor fieldset {
   display: grid;
+  /* Long option labels must not widen the panel beyond its column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   min-inline-size: 0;
   margin: 0;
@@ -236,6 +238,7 @@ body {
 }
 .stats dd { margin: 0; text-align: end; }
 .monitor input, .monitor select, .monitor button, .map-actions button {
+  min-inline-size: 0;
   max-inline-size: 100%;
   min-block-size: 36px;
   padding: var(--space-4) var(--space-12);
