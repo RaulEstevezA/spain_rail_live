@@ -2,6 +2,7 @@
 import { createTrainLayer, initializeMap, moveView } from './map.js';
 import { CONNECTION_LABELS, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
+import { findPostalCode, isPostalCode } from './postal.js';
 import { loadEnabledSources, renderSourceOptions } from './sources.js';
 
 const byId = (id) => document.getElementById(id);
@@ -215,8 +216,36 @@ function startApplication() {
   results.addEventListener('change', () => { locate.disabled = !results.value; });
   locate.addEventListener('click', () => trainLayer.focus(results.value));
   byId('clear').addEventListener('click', () => {
-    query.value = filter.value = results.value = '';
+    query.value = filter.value = results.value = byId('postal-code').value = '';
+    byId('postal-status').textContent = '';
     renderFiltered();
+  });
+
+  // Postal codes only move the map; they never hide trains or change the filters.
+  byId('postal-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const code = byId('postal-code').value.trim();
+    const status = byId('postal-status');
+    if (!isPostalCode(code)) {
+      status.textContent = 'Introduce un código postal español de 5 cifras.';
+      return;
+    }
+    status.textContent = 'Buscando ' + code + '…';
+    try {
+      const place = await findPostalCode(code);
+      if (!place) {
+        status.textContent = 'No se encontró el código postal ' + code + '.';
+        return;
+      }
+      const zoom = place.bounds
+        ? Math.min(Math.max(map.getBoundsZoom(L.latLngBounds(place.bounds), false, L.point(40, 40)),
+          MAP_CONFIG.postalMinZoom), MAP_CONFIG.postalZoom)
+        : MAP_CONFIG.postalZoom;
+      moveView(map, place.center, zoom);
+      status.textContent = 'Mapa centrado en ' + code + ' · ' + place.name + ' (ubicación aproximada).';
+    } catch {
+      status.textContent = 'No se pudo cargar el listado de códigos postales. Inténtalo de nuevo.';
+    }
   });
   byId('reset-map').addEventListener('click', () => moveView(map, MAP_CONFIG.center, MAP_CONFIG.zoom));
   byId('refresh').addEventListener('click', () => {
