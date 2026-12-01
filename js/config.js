@@ -1,0 +1,19 @@
+/**
+ * Central application configuration.
+ * Map presentation and remote service details live here so other modules avoid literals.
+ */
+
+export const API_URL = 'https://spain-rail-live-api.tevezabella.workers.dev';
+
+export const MAP_CONFIG = Object.freeze({
+  containerId: 'rail-map',
+  center: Object.freeze([40.2, -3.7]),
+  zoom: 6,
+  minZoom: 5,
+  maxZoom: 19,
+  tileLayer: Object.freeze({
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }),
+});
