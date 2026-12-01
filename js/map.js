@@ -3,7 +3,7 @@
  * Owns Leaflet initialisation and keeps mapping concerns out of the application entry point.
  */
 
-import { MAP_CONFIG, STATUS, UPDATE } from './config.js';
+import { MAP_CONFIG, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 
 /**
  * Creates the interactive map and adds the configured base layer.
@@ -36,7 +36,6 @@ export function initializeMap() {
   return map;
 }
 
-const symbols = { IN_TRANSIT_TO: '→', STOPPED_AT: '■', INCOMING_AT: '↓', UNKNOWN: '?' };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Moves the viewport with a short flight unless the visitor prefers reduced motion. */
@@ -75,7 +74,8 @@ export function createTrainLayer(map, formatTimestamp) {
     const cells = new Map();
     for (const entry of markers.values()) {
       let key = entry.key;
-      if (grouping) {
+      // A train with an open popup stays separate so refreshes do not close it.
+      if (grouping && !entry.marker.isPopupOpen()) {
         const point = map.project([entry.train.latitude, entry.train.longitude], zoom);
         key = 'cell:' + zoom + ':' + Math.floor(point.x / MAP_CONFIG.clusterCellSize) + ':' +
           Math.floor(point.y / MAP_CONFIG.clusterCellSize);
@@ -120,6 +120,8 @@ export function createTrainLayer(map, formatTimestamp) {
     }
   }
   map.on('zoomend', groupMarkers);
+  // Closing a popup lets its train rejoin a group; deferred so removals finish first.
+  map.on('popupclose', () => queueMicrotask(groupMarkers));
 
   function icon(status) {
     return L.divIcon({
@@ -127,7 +129,7 @@ export function createTrainLayer(map, formatTimestamp) {
       html: '<span class="train-marker__symbol" aria-hidden="true">' +
         '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor">' +
         '<rect x="3" y="1" width="10" height="12" rx="3"/><path d="M3 7h10M6 10h1m2 0h1m-4 3-2 2m6-2 2 2"/>' +
-        '</svg>' + symbols[status] + '</span>',
+        '</svg>' + STATUS_SYMBOLS[status] + '</span>',
       iconSize: [36, 30],
     });
   }
