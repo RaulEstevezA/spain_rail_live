@@ -1,6 +1,6 @@
 /** Connects the dashboard controls, train layer and polling lifecycle. */
 import { createTrainLayer, initializeMap, moveView } from './map.js';
-import { MAP_CONFIG, STATUS, UPDATE } from './config.js';
+import { CONNECTION_LABELS, MAP_CONFIG, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
 
 const byId = (id) => document.getElementById(id);
@@ -29,19 +29,20 @@ function startApplication() {
   const results = byId('results');
   const locate = byId('locate');
   const counters = new Map();
-  const symbols = ['→', '■', '↓', '?'];
   let snapshot = { trains: [] };
+  let visible = [];
+  let optionsSignature = '';
   let receivedAt = 0;
   let sourceChangedAt = 0;
 
-  Object.entries(STATUS).forEach(([status, label], index) => {
+  Object.entries(STATUS).forEach(([status, label]) => {
     filter.add(new Option(label, status));
     const term = document.createElement('dt');
     const count = document.createElement('dd');
     const symbol = document.createElement('span');
     symbol.className = 'status-symbol ' + status;
     symbol.setAttribute('aria-hidden', 'true');
-    symbol.textContent = symbols[index];
+    symbol.textContent = STATUS_SYMBOLS[status];
     term.append(symbol, ' ', label);
     count.textContent = '—';
     byId('legend').append(term, count);
@@ -50,17 +51,23 @@ function startApplication() {
 
   function renderFiltered() {
     const search = query.value.trim().toLowerCase();
-    const visible = snapshot.trains.filter((train) =>
+    visible = snapshot.trains.filter((train) =>
       (!filter.value || filter.value === train.status) &&
       (!search || [train.trainId, ...train.tripIds].some((id) => id?.toLowerCase().includes(search))));
     trainLayer.render(visible, snapshot.timestamp);
-    const selected = results.value;
-    const options = visible.map((train) => new Option(
-      [train.trainId, ...train.tripIds].filter(Boolean).join(' · ') || 'Tren sin identificador publicado',
+    // Rebuilding an open select closes it, so options are only replaced when they change.
+    const options = visible.map((train) => [
       train.key,
-    ));
-    results.replaceChildren(new Option('Selecciona un tren', ''), ...options);
-    if (visible.some((train) => train.key === selected)) results.value = selected;
+      [train.trainId, ...train.tripIds].filter(Boolean).join(' · ') || 'Tren sin identificador publicado',
+    ]);
+    const signature = options.flat().join('\n');
+    if (signature !== optionsSignature) {
+      optionsSignature = signature;
+      const selected = results.value;
+      results.replaceChildren(new Option('Selecciona un tren', ''),
+        ...options.map(([key, label]) => new Option(label, key)));
+      if (options.some(([key]) => key === selected)) results.value = selected;
+    }
     locate.disabled = !results.value;
     byId('visible-count').textContent = receivedAt ? visible.length + ' trenes visibles' : '— trenes visibles';
   }
@@ -91,6 +98,12 @@ function startApplication() {
 
   const refresh = startPolling({
     onData(data, time) {
+      // An empty but valid response is more likely a publishing glitch than an empty network.
+      if (!data.trains.length && snapshot.trains.length) {
+        byId('data-note').textContent =
+          'La última respuesta no contiene trenes válidos. Se mantienen las posiciones anteriores.';
+        return;
+      }
       if (data.timestamp !== snapshot.timestamp) sourceChangedAt = time;
       snapshot = data;
       receivedAt = time;
@@ -111,14 +124,21 @@ function startApplication() {
       renderFiltered();
       renderFreshness();
     },
-    onStatus(message) {
+    onStatus(state, message) {
       byId('connection').textContent = message;
+      byId('connection-badge').dataset.state = state;
+      byId('connection-label').textContent = CONNECTION_LABELS[state];
     },
     onSchedule(time) {
       byId('next').textContent = time ? formatTime(time) : '—';
     },
   });
   query.addEventListener('input', renderFiltered);
+  query.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    const key = visible.length === 1 ? visible[0].key : results.value;
+    if (key) trainLayer.focus(key);
+  });
   filter.addEventListener('change', renderFiltered);
   results.addEventListener('change', () => { locate.disabled = !results.value; });
   locate.addEventListener('click', () => trainLayer.focus(results.value));
