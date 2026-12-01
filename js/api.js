@@ -21,12 +21,24 @@ const HTTP_MESSAGES = Object.freeze({
   504: 'Renfe tardó demasiado en responder.',
 });
 
+// Cercanías labels look like "C1-23574-PLATF.(6)": line, train number and, sometimes, platform.
+function parseCercaniasLabel(label) {
+  const text = identifier(label);
+  if (!text) return { line: null, platform: null };
+  return {
+    line: identifier(text.split('-')[0]),
+    platform: identifier(/PLATF\.\(([^)]+)\)/.exec(text)?.[1]),
+  };
+}
+
 /**
- * Converts a GTFS snapshot into valid, uniquely identified trains.
- * Renfe may publish one vehicle several times with different trip variants,
- * so entries are keyed by vehicle and their trip IDs are merged.
+ * Converts a Renfe GTFS-Realtime snapshot into valid, uniquely identified trains.
+ * Renfe may publish one vehicle several times with different trip variants or lines,
+ * so entries are keyed by vehicle and their trip IDs and lines are merged.
  */
-export function normalizeSnapshot(payload) {
+export function normalizeSnapshot(payload, source = 'renfe') {
+  const commuter = source === 'cercanias';
+  const prefix = commuter ? 'Cercanías' : 'Renfe';
   if (!payload?.header || typeof payload.header !== 'object' ||
       Array.isArray(payload.header) || !Array.isArray(payload.entity)) {
     throw new Error('La respuesta no tiene la estructura GTFS esperada.');
@@ -44,36 +56,44 @@ export function normalizeSnapshot(payload) {
     const tripId = identifier(vehicle.trip?.tripId);
     const entityId = identifier(entity.id);
     const id = trainId ? 'train:' + trainId : entityId ? 'entity:' + entityId : tripId && 'trip:' + tripId;
-    const key = id && 'renfe:' + id;
+    const key = id && source + ':' + id;
     const { latitude, longitude } = vehicle.position ?? {};
     if (!key || !validCoordinates(latitude, longitude)) {
       invalid++;
       continue;
     }
+    const { line, platform } = commuter ? parseCercaniasLabel(vehicle.vehicle?.label) : {};
     const existing = trains.get(key);
     if (existing) {
       duplicates++;
       if (tripId && !existing.tripIds.includes(tripId)) existing.tripIds.push(tripId);
+      if (line && !existing.lines.includes(line)) existing.lines.push(line);
       existing.stopId ??= identifier(vehicle.stopId);
+      existing.platform ??= platform;
       continue;
     }
     trains.set(key, {
-      key, source: 'renfe', trainId, latitude, longitude,
+      key, source, trainId, latitude, longitude,
       tripIds: tripId ? [tripId] : [],
+      lines: line ? [line] : [],
+      platform: platform ?? null,
       stopId: identifier(vehicle.stopId),
       status: Object.hasOwn(STATUS, vehicle.currentStatus) ? vehicle.currentStatus : 'UNKNOWN',
-      timestamp: payload.header.timestamp,
+      // Cercanías reports the time of each position; otherwise the snapshot time applies.
+      timestamp: identifier(vehicle.timestamp) ?? payload.header.timestamp,
     });
   }
   for (const train of trains.values()) {
-    train.title = 'Renfe · ' + (train.trainId ?? train.tripIds[0] ?? 'sin identificador');
-    train.listLabel = 'Renfe · ' + ([train.trainId, ...train.tripIds].filter(Boolean).join(' · ') ||
-      'sin identificador');
-    train.search = [train.trainId, ...train.tripIds].filter(Boolean).join(' ').toLowerCase();
+    const name = [...train.lines, train.trainId ?? train.tripIds[0] ?? 'sin identificador'].join(' · ');
+    train.title = prefix + ' · ' + name;
+    train.listLabel = prefix + ' · ' + [...train.lines, train.trainId, ...train.tripIds].filter(Boolean).join(' · ');
+    train.search = [...train.lines, train.trainId, ...train.tripIds].filter(Boolean).join(' ').toLowerCase();
     train.details = [
       ['Tren', train.trainId],
+      ...(commuter ? [[train.lines.length > 1 ? 'Líneas' : 'Línea', train.lines.join(', ') || null]] : []),
       [train.tripIds.length > 1 ? 'Viajes' : 'Viaje', train.tripIds.join(', ') || null],
       ['Estación de referencia (ID)', train.stopId],
+      ...(commuter ? [['Andén indicado', train.platform]] : []),
     ];
   }
   return { trains: [...trains.values()], invalid, duplicates, timestamp: payload.header.timestamp };
@@ -152,7 +172,11 @@ export function normalizeFgc(payload) {
   return { trains: [...trains.values()], invalid, duplicates, timestamp: null };
 }
 
-const NORMALIZERS = Object.freeze({ renfe: normalizeSnapshot, fgc: normalizeFgc });
+const NORMALIZERS = Object.freeze({
+  renfe: (payload) => normalizeSnapshot(payload, 'renfe'),
+  cercanias: (payload) => normalizeSnapshot(payload, 'cercanias'),
+  fgc: normalizeFgc,
+});
 
 /** Requests one snapshot of a source with a deadline and optional caller cancellation. */
 export async function fetchSource(sourceId, signal) {
