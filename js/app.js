@@ -53,7 +53,43 @@ function startApplication() {
     counters.set(status, count);
   });
 
-  const allTrains = () => [...sources.values()].flatMap((source) => source.snapshot.trains);
+  let mergedCount = 0;
+
+  /*
+   * Combines every enabled source. A long-distance train with the same number as a
+   * Cercanías train less than `crossFeedMergeDistance` away is the same train published
+   * twice: the Cercanías entry (line and own timestamp) is kept and gains the long-distance
+   * trip. Copies are returned, so each source's snapshot stays untouched.
+   */
+  function allTrains() {
+    const commuter = sources.get('cercanias')?.snapshot.trains ?? [];
+    const longDistance = sources.get('renfe')?.snapshot.trains ?? [];
+    const merged = new Map();
+    const hidden = new Set();
+    if (commuter.length && longDistance.length) {
+      const byNumber = new Map(commuter.filter((train) => train.trainId).map((train) => [train.trainId, train]));
+      for (const train of longDistance) {
+        const twin = byNumber.get(train.trainId);
+        if (!twin || merged.has(twin.key)) continue;
+        const distance = L.latLng(twin.latitude, twin.longitude).distanceTo([train.latitude, train.longitude]);
+        if (distance > UPDATE.crossFeedMergeDistance) continue;
+        hidden.add(train.key);
+        merged.set(twin.key, {
+          ...twin,
+          search: twin.search + ' ' + train.search,
+          listLabel: [twin.listLabel, ...train.tripIds].join(' · '),
+          details: [...twin.details,
+            ['Viaje en larga y media distancia', train.tripIds.join(', ') || null],
+            ['También publicado en', SOURCES.renfe.label]],
+        });
+      }
+    }
+    mergedCount = merged.size;
+    return [...sources.values()].flatMap((source) => source.snapshot.trains
+      .filter((train) => !hidden.has(train.key))
+      .map((train) => merged.get(train.key) ?? train));
+  }
+
   const anyReceived = () => [...sources.values()].some((source) => source.receivedAt);
 
   function renderFiltered() {
@@ -82,6 +118,8 @@ function startApplication() {
     const received = anyReceived();
     for (const [status, count] of counters) setText(count, received ? counts[status] : '—');
     setText(byId('total'), received ? trains.length : '—');
+    setText(byId('merge-note'), mergedCount
+      ? 'Trenes publicados en dos fuentes y mostrados una sola vez: ' + mergedCount + '.' : '');
   }
 
   // The header badge and summary combine the state of every enabled source.
