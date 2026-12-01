@@ -8,7 +8,17 @@ export function startPolling({ onData, onStatus, onSchedule }) {
   let failures = 0;
   let allowedAt = 0;
   let scheduledAt = 0;
+  let lastSuccessAt = 0;
+  let outcome = '';
+  let announced = '';
   const canPoll = () => !document.hidden && navigator.onLine;
+
+  // Status regions are announced by screen readers, so only report real changes.
+  function report(message) {
+    if (message === announced) return;
+    announced = message;
+    onStatus(message);
+  }
 
   function schedule(at) {
     clearTimeout(timer);
@@ -26,22 +36,25 @@ export function startPolling({ onData, onStatus, onSchedule }) {
     schedule(0);
     const active = new AbortController();
     request = active;
-    onStatus('Consultando la API…');
+    if (!outcome) report('Consultando la API…');
     let next = Date.now() + UPDATE.interval;
     try {
       const snapshot = await fetchSnapshot(active.signal);
       if (active.signal.aborted) return;
       failures = 0;
       allowedAt = 0;
-      onData(snapshot, Date.now());
-      onStatus('API conectada');
+      lastSuccessAt = Date.now();
+      onData(snapshot, lastSuccessAt);
+      outcome = 'API conectada';
+      report(outcome);
     } catch (error) {
       if (!active.signal.aborted) {
         failures++;
         const delay = Math.min(UPDATE.maxBackoff, UPDATE.interval * 2 ** failures);
         allowedAt = Date.now() + Math.max(delay, error.retryAfter ?? 0);
         next = allowedAt;
-        onStatus(error.message);
+        outcome = error.message;
+        report(outcome);
       }
     } finally {
       request = null;
@@ -57,12 +70,19 @@ export function startPolling({ onData, onStatus, onSchedule }) {
   function resume() {
     if (!navigator.onLine) {
       suspend();
-      onStatus('Sin conexión a Internet');
+      report('Sin conexión a Internet');
     } else if (document.hidden) {
       suspend();
-      onStatus('Consultas en pausa');
+      report('Consultas en pausa');
     } else {
-      refresh();
+      // Returning to the tab only refreshes when the regular update is already due.
+      const due = Math.max(lastSuccessAt + UPDATE.interval, allowedAt);
+      if (due > Date.now()) {
+        report(outcome);
+        schedule(due);
+      } else {
+        refresh();
+      }
     }
   }
 
