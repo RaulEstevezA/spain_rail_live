@@ -17,7 +17,7 @@ Only sources that publish real positions are included. Operators that publish ti
 - Grouping of crowded markers below zoom level 10; selecting a group zooms into it.
 - Popup per train with the operator, status, coordinates and every field its source publishes (see [Data sources](#data-sources)). Missing fields read "Sin información".
 - Search by train ID, trip ID or FGC line.
-- Independent polling per operator (Renfe every 15 seconds, FGC every 30 seconds), manual refresh, no overlapping requests, progressive retry delays and `Retry-After` support.
+- Independent polling per operator (Renfe every 15 seconds, FGC every 60 seconds), manual refresh, no overlapping requests, progressive retry delays and `Retry-After` support.
 - Polling pauses while the tab is hidden or the browser is offline, and resumes only when an update is due.
 - Smooth visual transitions between received positions (never extrapolated), disabled with `prefers-reduced-motion`.
 - Statistics panel, combined connection indicator and one status panel per operator with last receipt time, source time, measured offset and next update.
@@ -92,7 +92,8 @@ The app reads FGC's [Geotren dataset](https://dadesobertes.fgc.cat/explore/datas
 - Status is derived only from published data: a train with a value in `estacionat_a` is shown as stopped, any other as in transit.
 - Station codes (for example `PC` or `NA`) are shown as published; the dataset does not include station names.
 - The dataset carries no timestamp, so freshness is judged by whether the published positions change.
-- The API allows 5,000 requests per day per client. Polling every 30 seconds uses at most 2,880 per day for a visitor who keeps the map open all day.
+- FGC republishes the dataset every 2 minutes (measured on 1 December 2026, with an occasional longer gap). The app polls every 60 seconds, so new data appears within a minute.
+- The API allows 5,000 requests per day per client. Polling every 60 seconds uses at most 1,440 per day for a visitor who keeps the map open all day.
 
 ## Cloudflare Worker and CORS
 
