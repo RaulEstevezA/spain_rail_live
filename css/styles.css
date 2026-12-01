@@ -98,9 +98,26 @@ body {
 }
 
 .app-header__back {
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--page-bg);
+  color: var(--text);
   font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
 }
+.app-header__back:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.app-header__back-icon { flex: none; }
+.app-header__back-short { display: none; }
 
 .menu-page {
   display: grid;
@@ -375,7 +392,7 @@ button:disabled { color: var(--muted); }
 /* Larger hit areas for touch input. */
 @media (pointer: coarse) {
   .monitor input:not([type="checkbox"]), .monitor select, .monitor button, .map-actions button,
-  .source-option { min-block-size: 44px; }
+  .source-option, .app-header__back { min-block-size: 44px; }
 }
 
 @media (max-width: 600px) {
@@ -387,6 +404,7 @@ button:disabled { color: var(--muted); }
     font-size: 1.25rem;
   }
 
-  .app-header__back { font-size: 0.8125rem; }
+  .app-header__back-full { display: none; }
+  .app-header__back-short { display: inline; }
 
 }
