@@ -14,13 +14,18 @@
       crossorigin="anonymous"
     >
     <link rel="stylesheet" href="./css/styles.css">
-    <script type="module" src="./js/theme.js"></script>
+    <script src="./js/theme.js"></script>
   </head>
   <body class="dashboard">
     <!-- The page shell remains deliberately small so the map is the primary interface. -->
     <header class="app-header">
       <div class="app-header__content">
         <h1 class="app-header__title">Spain Rail Live</h1>
+        <p class="connection-badge" id="connection-badge" data-state="loading">
+          <span class="connection-badge__dot" aria-hidden="true"></span>
+          <span class="visually-hidden">Estado de la API:</span>
+          <span id="connection-label">Cargando</span>
+        </p>
         <a class="app-header__back" href="./index.html">Volver al menú</a>
       </div>
     </header>
@@ -30,7 +35,8 @@
         <fieldset>
           <legend>Buscar y filtrar</legend>
           <label for="query">Identificador de tren o viaje</label>
-          <input id="query" type="search" autocomplete="off">
+          <input id="query" type="search" autocomplete="off" aria-describedby="query-hint">
+          <p class="field-hint" id="query-hint">Pulsa Intro para localizar una coincidencia única.</p>
           <label for="status-filter">Estado</label>
           <select id="status-filter"><option value="">Todos los estados</option></select>
           <button id="clear" type="button">Limpiar filtros</button>
