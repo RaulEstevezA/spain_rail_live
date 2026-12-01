@@ -87,7 +87,8 @@ body {
 
 .app-header__content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
   align-content: center;
   column-gap: var(--space-12);
   width: 100%;
@@ -97,9 +98,6 @@ body {
 }
 
 .app-header__back {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
   color: var(--accent);
   font-size: 0.875rem;
 }
@@ -138,22 +136,12 @@ body {
   text-decoration: none;
 }
 
-.app-header__eyebrow,
 .app-header__title {
   margin: 0;
-}
-
-.app-header__eyebrow {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.app-header__title {
-  margin-top: var(--space-4);
+  overflow: hidden;
   font-size: 1.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: 1.15;
 }
 
@@ -183,18 +171,46 @@ body {
   transform: translateX(-50%);
 }
 
-/* Keep Leaflet controls legible against the dark application chrome. */
-.leaflet-control-zoom a,
-.leaflet-control-attribution {
-  color: var(--page-bg);
-}
-
-.leaflet-control-attribution a {
-  color: #075985;
-}
-
+/* Leaflet controls keep their light surface in both themes, so they use fixed dark text. */
 .leaflet-control-zoom a,
 .leaflet-control-attribution { color: #1f2328; }
+.leaflet-control-attribution a { color: #075985; }
+
+/* Connection state pairs a coloured dot with text so it never relies on colour alone. */
+.connection-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.connection-badge__dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.connection-badge[data-state="ok"] .connection-badge__dot { background: #2da44e; }
+.connection-badge[data-state="error"] .connection-badge__dot,
+.connection-badge[data-state="offline"] .connection-badge__dot { background: #cf222e; }
+.connection-badge[data-state="paused"] .connection-badge__dot { background: #bf8700; }
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.monitor .field-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 
 .workspace {
   display: grid;
@@ -303,13 +319,20 @@ button:disabled { color: var(--muted); }
   .monitor { overflow: visible; border-inline-end: 0; }
 }
 
+/* Larger hit areas for touch input. */
+@media (pointer: coarse) {
+  .monitor input, .monitor select, .monitor button, .map-actions button { min-block-size: 44px; }
+}
+
 @media (max-width: 600px) {
   .app-header {
     padding: 0 var(--space-16);
   }
 
   .app-header__title {
-    font-size: 1.5rem;
+    font-size: 1.25rem;
   }
+
+  .app-header__back { font-size: 0.8125rem; }
 
 }
