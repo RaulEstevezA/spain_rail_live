@@ -66,13 +66,19 @@ export function createTrainLayer(map, formatTimestamp) {
   /*
    * Groups markers that share a screen cell below the clustering zoom. Cluster markers are
    * kept between calls and only updated when their count or position changes, so refreshes
-   * and zoom changes do not rebuild the DOM.
+   * and zoom changes do not rebuild the DOM. Only markers near the viewport are kept in the
+   * page, which keeps panning and zooming smooth with hundreds of trains.
    */
   function groupMarkers() {
     const zoom = map.getZoom();
     const grouping = zoom < MAP_CONFIG.clusterMaxZoom;
+    const area = map.getBounds().pad(MAP_CONFIG.renderMargin);
     const cells = new Map();
     for (const entry of markers.values()) {
+      if (!entry.marker.isPopupOpen() && !area.contains([entry.train.latitude, entry.train.longitude])) {
+        layer.removeLayer(entry.marker);
+        continue;
+      }
       let key = entry.key;
       // A train with an open popup stays separate so refreshes do not close it.
       if (grouping && !entry.marker.isPopupOpen()) {
@@ -119,7 +125,8 @@ export function createTrainLayer(map, formatTimestamp) {
       clusters.delete(key);
     }
   }
-  map.on('zoomend', groupMarkers);
+  // moveend follows every pan, zoom and flight.
+  map.on('moveend', groupMarkers);
   // Closing a popup lets its train rejoin a group; deferred so removals finish first.
   map.on('popupclose', () => queueMicrotask(groupMarkers));
 
