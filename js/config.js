@@ -3,12 +3,37 @@
  * Map presentation and remote service details live here so other modules avoid literals.
  */
 
-export const API_URL = 'https://spain-rail-live-api.tevezabella.workers.dev';
-
 export const UPDATE = Object.freeze({
-  interval: 15000, timeout: 10000, maxBackoff: 120000, staleAfter: 60000, freshnessCheck: 5000,
-  // Transitions span most of the update interval so markers glide instead of jumping.
-  motionDuration: 12000, maxAnimatedDistance: 5000,
+  timeout: 10000, maxBackoff: 120000, freshnessCheck: 5000,
+  // Transitions span this share of each source's interval so markers glide instead of jumping.
+  motionShare: 0.8, maxAnimatedDistance: 5000,
+});
+
+/*
+ * Data sources. Each enabled source is polled independently; a disabled source makes no
+ * requests at all. `staleAfter` is how long its data may stay unchanged before a warning.
+ */
+export const SOURCES = Object.freeze({
+  renfe: Object.freeze({
+    label: 'Renfe · Alta velocidad, larga y media distancia',
+    shortLabel: 'Renfe',
+    operator: 'Renfe',
+    // Cloudflare Worker proxy: the Renfe feed sends no CORS headers.
+    url: 'https://spain-rail-live-api.tevezabella.workers.dev',
+    interval: 15000,
+    staleAfter: 60000,
+    dataUrl: 'https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md',
+  }),
+  fgc: Object.freeze({
+    label: 'FGC · Ferrocarrils de la Generalitat de Catalunya',
+    shortLabel: 'FGC',
+    operator: 'Ferrocarrils de la Generalitat de Catalunya (FGC)',
+    // Open data API with CORS enabled; limited to 5,000 requests per day and client.
+    url: 'https://dadesobertes.fgc.cat/api/explore/v2.1/catalog/datasets/posicionament-dels-trens/exports/json',
+    interval: 30000,
+    staleAfter: 180000,
+    dataUrl: 'https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/',
+  }),
 });
 
 export const STATUS = Object.freeze({
@@ -24,7 +49,8 @@ export const STATUS_SYMBOLS = Object.freeze({
 });
 
 export const CONNECTION_LABELS = Object.freeze({
-  loading: 'Cargando', ok: 'Conectada', error: 'Error de conexión', offline: 'Sin conexión', paused: 'En pausa',
+  loading: 'Cargando', ok: 'Conectada', partial: 'Conexión parcial', error: 'Error de conexión',
+  offline: 'Sin conexión', paused: 'En pausa', none: 'Sin fuentes',
 });
 
 export const MAP_CONFIG = Object.freeze({
