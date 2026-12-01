@@ -344,7 +344,41 @@ button:disabled { color: var(--muted); }
   justify-content: flex-end;
   gap: var(--space-4);
   max-inline-size: calc(100% - var(--space-64));
-  z-index: 500;
+  /* Same level as Leaflet's own controls, above markers (600) and popups (700). */
+  z-index: 1000;
+}
+
+/* Legend overlay in the only free corner: zoom is top-left, actions top-right, attribution bottom-right. */
+.map-legend {
+  position: absolute;
+  inset: auto auto var(--space-24) var(--space-12);
+  z-index: 1000;
+  max-inline-size: calc(100% - var(--space-24));
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
+  font-size: 0.8125rem;
+}
+.map-legend summary {
+  min-block-size: 28px;
+  padding-block: var(--space-4);
+  font-weight: 600;
+  cursor: pointer;
+}
+.map-legend__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-12);
+  margin: 0;
+}
+.map-legend__list dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.map-legend__group { margin: var(--space-4) 0 var(--space-4); color: var(--muted); }
+.status-symbol--cluster {
+  border-radius: 50%;
+  background: #1f2937;
+  font-weight: 700;
 }
 .map-actions button { background: var(--surface); }
 .train-marker {
@@ -404,6 +438,9 @@ button:disabled { color: var(--muted); }
     font-size: 1.25rem;
   }
 
+  /* Two columns keep the legend short so it covers less of the smaller map. */
+  .map-legend { font-size: 0.75rem; }
+  .map-legend__list { grid-template-columns: repeat(2, minmax(0, 1fr) auto); }
   .app-header__back-full { display: none; }
   .app-header__back-short { display: inline; }
 
