@@ -6,7 +6,7 @@
 export const API_URL = 'https://spain-rail-live-api.tevezabella.workers.dev';
 
 export const UPDATE = Object.freeze({
-  interval: 15000, timeout: 10000, maxBackoff: 120000, staleAfter: 60000,
+  interval: 15000, timeout: 10000, maxBackoff: 120000, staleAfter: 60000, freshnessCheck: 5000,
   motionDuration: 650, maxAnimatedDistance: 5000,
 });
 

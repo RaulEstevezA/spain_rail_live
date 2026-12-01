@@ -15,6 +15,11 @@ const timestampMillis = (raw) => {
   return millis > 0 && millis <= 8.64e15 ? millis : 0;
 };
 const formatTimestamp = (raw) => formatTime(timestampMillis(raw));
+const formatDuration = (millis) => {
+  const seconds = Math.round(millis / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? minutes + ' min ' + (seconds % 60) + ' s' : seconds + ' s';
+};
 
 function startApplication() {
   const map = initializeMap();
@@ -27,6 +32,7 @@ function startApplication() {
   const symbols = ['→', '■', '↓', '?'];
   let snapshot = { trains: [] };
   let receivedAt = 0;
+  let sourceChangedAt = 0;
 
   Object.entries(STATUS).forEach(([status, label], index) => {
     filter.add(new Option(label, status));
@@ -59,19 +65,33 @@ function startApplication() {
     byId('visible-count').textContent = receivedAt ? visible.length + ' trenes visibles' : '— trenes visibles';
   }
 
+  /*
+   * The Renfe timestamp shows a constant offset of unconfirmed origin, so freshness is
+   * judged by whether that timestamp keeps advancing, never by comparing it with the clock.
+   */
   function renderFreshness() {
     if (!receivedAt) return;
-    const source = timestampMillis(snapshot.timestamp);
     const now = Date.now();
-    const potentiallyStale = !source || Math.abs(now - source) > UPDATE.staleAfter ||
-      now - receivedAt > UPDATE.staleAfter;
-    byId('freshness').textContent = potentiallyStale
-      ? 'Frescura sin confirmar. Las posiciones podrían estar desactualizadas.'
-      : 'La hora publicada es reciente. La posición puede variar desde la última lectura.';
+    const source = timestampMillis(snapshot.timestamp);
+    let message;
+    if (now - receivedAt > UPDATE.staleAfter) {
+      message = 'Sin datos nuevos desde hace ' + formatDuration(now - receivedAt) +
+        '. Se muestran las últimas posiciones recibidas.';
+    } else if (!source) {
+      message = 'Renfe no indica la hora de los datos. No se puede confirmar su frescura.';
+    } else if (now - sourceChangedAt > UPDATE.staleAfter) {
+      message = 'La hora de Renfe no avanza desde hace ' + formatDuration(now - sourceChangedAt) +
+        '. Las posiciones podrían estar desactualizadas.';
+    } else {
+      message = 'Renfe está actualizando los datos. Las posiciones pueden no corresponder al instante actual.';
+    }
+    const freshness = byId('freshness');
+    if (freshness.textContent !== message) freshness.textContent = message;
   }
 
   const refresh = startPolling({
     onData(data, time) {
+      if (data.timestamp !== snapshot.timestamp) sourceChangedAt = time;
       snapshot = data;
       receivedAt = time;
       const counts = Object.fromEntries([...counters.keys()].map((status) => [status, 0]));
@@ -80,6 +100,9 @@ function startApplication() {
       byId('total').textContent = data.trains.length;
       byId('received').textContent = formatTime(time);
       byId('source-time').textContent = formatTimestamp(data.timestamp);
+      const source = timestampMillis(data.timestamp);
+      byId('offset').textContent = source
+        ? (time >= source ? '' : '−') + formatDuration(Math.abs(time - source)) : 'Sin información';
       byId('data-note').textContent = [
         data.trains.length ? '' : 'La respuesta no contiene trenes válidos.',
         data.invalid ? 'Registros omitidos por coordenadas o identificadores inválidos: ' + data.invalid + '.' : '',
@@ -90,7 +113,6 @@ function startApplication() {
     },
     onStatus(message) {
       byId('connection').textContent = message;
-      renderFreshness();
     },
     onSchedule(time) {
       byId('next').textContent = time ? formatTime(time) : '—';
@@ -108,6 +130,8 @@ function startApplication() {
     map.setView(MAP_CONFIG.center, MAP_CONFIG.zoom, { animate: false }));
   byId('refresh').addEventListener('click', refresh);
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(map.getContainer());
+  // Freshness depends on elapsed time, so it is re-evaluated even when no response arrives.
+  setInterval(renderFreshness, UPDATE.freshnessCheck);
 }
 
 if (globalThis.L) startApplication();
