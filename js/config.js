@@ -82,6 +82,9 @@ export const MAP_CONFIG = Object.freeze({
   // Markers are rendered within the viewport plus this share of its size on each side.
   renderMargin: 0.5,
   focusMaxZoom: 13,
+  // Postal codes are approximate points, so the map shows the surrounding area.
+  postalZoom: 13,
+  postalMinZoom: 9,
   tileLayer: Object.freeze({
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution:
