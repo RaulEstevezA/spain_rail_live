@@ -4,22 +4,25 @@
  */
 import { SOURCES } from './config.js';
 
-const STORAGE_KEY = 'spainRailLive.sources';
+// The disabled sources are stored, so sources added in later versions start enabled.
+const STORAGE_KEY = 'spainRailLive.disabledSources';
 
-/** Returns the enabled source IDs; every source is enabled until the visitor chooses. */
+/** Returns the enabled source IDs; every source is enabled until the visitor disables it. */
 export function loadEnabledSources() {
+  let disabled = [];
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (Array.isArray(stored)) return stored.filter((id) => Object.hasOwn(SOURCES, id));
+    if (Array.isArray(stored)) disabled = stored;
   } catch {
-    // Without storage or with corrupt data, the default selection applies.
+    // Without storage or with corrupt data, every source stays enabled.
   }
-  return Object.keys(SOURCES);
+  return Object.keys(SOURCES).filter((id) => !disabled.includes(id));
 }
 
 export function saveEnabledSources(ids) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    const disabled = Object.keys(SOURCES).filter((id) => !ids.includes(id));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(disabled));
   } catch {
     // The selection still applies to the current page.
   }
