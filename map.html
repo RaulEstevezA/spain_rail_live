@@ -44,6 +44,15 @@
           <select id="results"><option value="">Selecciona un tren</option></select>
           <button id="locate" type="button" disabled>Localizar en el mapa</button>
           <p id="visible-count">— trenes visibles</p>
+          <form class="postal-search" id="postal-form" novalidate>
+            <label for="postal-code">Ir a un código postal</label>
+            <div class="postal-search__row">
+              <input id="postal-code" type="text" inputmode="numeric" autocomplete="postal-code"
+                maxlength="5" placeholder="08001" aria-describedby="postal-status">
+              <button type="submit">Ir</button>
+            </div>
+            <p class="field-hint" id="postal-status" role="status"></p>
+          </form>
         </fieldset>
         <fieldset>
           <legend>Operadores</legend>
@@ -85,7 +94,8 @@
           y <a href="https://data.renfe.com/dataset/ubicacion-vehiculos">Cercanías</a>)
           y de <a href="https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/">Dades Obertes FGC</a>
           (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), normalizados para esta demo independiente
-          sin afiliación con Renfe, Adif ni FGC. No incluye todos los operadores ferroviarios. Consulta fuentes oficiales
+          sin afiliación con Renfe, Adif ni FGC. Códigos postales de <a href="https://www.geonames.org/">GeoNames</a>
+          (CC BY 4.0), con ubicación aproximada. No incluye todos los operadores ferroviarios. Consulta fuentes oficiales
           para planificar viajes.</p>
       </aside>
       <section class="map-shell" aria-label="Mapa ferroviario">
