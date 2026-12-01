@@ -29,9 +29,11 @@ export const SOURCES = Object.freeze({
     shortLabel: 'FGC',
     operator: 'Ferrocarrils de la Generalitat de Catalunya (FGC)',
     // Open data API with CORS enabled; limited to 5,000 requests per day and client.
+    // FGC republishes the dataset every 2 minutes, so polling each minute keeps the delay
+    // under a minute with 1,440 requests per day at most.
     url: 'https://dadesobertes.fgc.cat/api/explore/v2.1/catalog/datasets/posicionament-dels-trens/exports/json',
-    interval: 30000,
-    staleAfter: 180000,
+    interval: 60000,
+    staleAfter: 300000,
     dataUrl: 'https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/',
   }),
 });
