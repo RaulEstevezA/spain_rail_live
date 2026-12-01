@@ -91,7 +91,9 @@ export function createTrainLayer(map, formatTimestamp) {
   function popup(train, timestamp) {
     const details = document.createElement('dl');
     for (const [label, value] of Object.entries({
-      Tren: train.trainId, Viaje: train.tripId, Estado: STATUS[train.status],
+      Tren: train.trainId,
+      [train.tripIds.length > 1 ? 'Viajes' : 'Viaje']: train.tripIds.join(', ') || null,
+      Estado: STATUS[train.status],
       Latitud: train.latitude, Longitud: train.longitude,
       'Estación de referencia (ID)': train.stopId, Operador: 'Renfe',
       'Hora indicada por Renfe': formatTimestamp(timestamp),
@@ -149,7 +151,8 @@ export function createTrainLayer(map, formatTimestamp) {
       }
       entry.train = train;
       entry.timestamp = timestamp;
-      entry.label = (train.trainId ?? train.tripId ?? 'Tren') + ' · ' + STATUS[train.status];
+      entry.label = 'Tren ' + (train.trainId ?? train.tripIds[0] ?? 'sin identificador') +
+        ' · ' + STATUS[train.status];
       if (entry.marker.isPopupOpen()) entry.marker.getPopup().update();
     }
     groupMarkers();

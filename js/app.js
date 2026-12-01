@@ -46,17 +46,17 @@ function startApplication() {
     const search = query.value.trim().toLowerCase();
     const visible = snapshot.trains.filter((train) =>
       (!filter.value || filter.value === train.status) &&
-      (!search || [train.trainId, train.tripId].some((id) => id?.toLowerCase().includes(search))));
+      (!search || [train.trainId, ...train.tripIds].some((id) => id?.toLowerCase().includes(search))));
     trainLayer.render(visible, snapshot.timestamp);
     const selected = results.value;
     const options = visible.map((train) => new Option(
-      [train.trainId, train.tripId].filter(Boolean).join(' · ') || 'Viaje sin identificador publicado',
+      [train.trainId, ...train.tripIds].filter(Boolean).join(' · ') || 'Tren sin identificador publicado',
       train.key,
     ));
-    results.replaceChildren(new Option('Selecciona un viaje', ''), ...options);
+    results.replaceChildren(new Option('Selecciona un tren', ''), ...options);
     if (visible.some((train) => train.key === selected)) results.value = selected;
     locate.disabled = !results.value;
-    byId('visible-count').textContent = receivedAt ? visible.length + ' viajes visibles' : '— viajes visibles';
+    byId('visible-count').textContent = receivedAt ? visible.length + ' trenes visibles' : '— trenes visibles';
   }
 
   function renderFreshness() {
@@ -81,8 +81,9 @@ function startApplication() {
       byId('received').textContent = formatTime(time);
       byId('source-time').textContent = formatTimestamp(data.timestamp);
       byId('data-note').textContent = [
-        data.trains.length ? '' : 'La respuesta no contiene viajes válidos.',
+        data.trains.length ? '' : 'La respuesta no contiene trenes válidos.',
         data.invalid ? 'Registros omitidos por coordenadas o identificadores inválidos: ' + data.invalid + '.' : '',
+        data.duplicates ? 'Registros repetidos del mismo tren agrupados: ' + data.duplicates + '.' : '',
       ].filter(Boolean).join(' ');
       renderFiltered();
       renderFreshness();
