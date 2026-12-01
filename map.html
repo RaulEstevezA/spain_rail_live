@@ -74,10 +74,6 @@
           </dl>
           <button id="refresh" type="button">Actualizar datos</button>
         </section>
-        <section aria-labelledby="legend-title">
-          <h2 id="legend-title">Leyenda y recuento</h2>
-          <dl class="stats" id="legend"></dl>
-        </section>
         <section aria-labelledby="sources-title">
           <h2 id="sources-title">Fuentes de datos</h2>
           <div id="source-panels"></div>
@@ -110,6 +106,14 @@
         <button id="reset-map" type="button">Centrar en España</button>
         <button id="theme" type="button" hidden>Cambiar tema</button>
       </div>
+      <!-- Kept over the map so the meaning of each marker is always in view. -->
+      <details class="map-legend" open>
+        <summary>Leyenda</summary>
+        <dl class="map-legend__list" id="legend"></dl>
+        <p class="map-legend__group">
+          <span class="status-symbol status-symbol--cluster" aria-hidden="true">3</span> Grupo de trenes cercanos
+        </p>
+      </details>
       <div
         id="rail-map"
         class="map"
