@@ -1,0 +1,37 @@
+# Local work files, including notes, drafts, and temporary reports
+/local-data/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+*.key
+
+# Operating system metadata
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Editor settings
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Local tooling caches and generated output
+__pycache__/
+.pytest_cache/
+/.wrangler/
+/node_modules/
+/dist/
+/coverage/
