@@ -1,7 +1,8 @@
-/** Connects the dashboard controls, train layer and polling lifecycle. */
+/** Connects the dashboard controls, train layer and one poller per enabled data source. */
 import { createTrainLayer, initializeMap, moveView } from './map.js';
-import { CONNECTION_LABELS, MAP_CONFIG, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+import { CONNECTION_LABELS, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
+import { loadEnabledSources, renderSourceOptions } from './sources.js';
 
 const byId = (id) => document.getElementById(id);
 const clock = new Intl.DateTimeFormat('es-ES', {
@@ -20,6 +21,9 @@ const formatDuration = (millis) => {
   const minutes = Math.floor(seconds / 60);
   return minutes ? minutes + ' min ' + (seconds % 60) + ' s' : seconds + ' s';
 };
+const setText = (element, text) => {
+  if (element.textContent !== String(text)) element.textContent = text;
+};
 
 function startApplication() {
   const map = initializeMap();
@@ -29,11 +33,10 @@ function startApplication() {
   const results = byId('results');
   const locate = byId('locate');
   const counters = new Map();
-  let snapshot = { trains: [] };
+  // One entry per enabled source, in configuration order.
+  const sources = new Map();
   let visible = [];
   let optionsSignature = '';
-  let receivedAt = 0;
-  let sourceChangedAt = 0;
 
   Object.entries(STATUS).forEach(([status, label]) => {
     filter.add(new Option(label, status));
@@ -49,17 +52,16 @@ function startApplication() {
     counters.set(status, count);
   });
 
+  const allTrains = () => [...sources.values()].flatMap((source) => source.snapshot.trains);
+  const anyReceived = () => [...sources.values()].some((source) => source.receivedAt);
+
   function renderFiltered() {
     const search = query.value.trim().toLowerCase();
-    visible = snapshot.trains.filter((train) =>
-      (!filter.value || filter.value === train.status) &&
-      (!search || [train.trainId, ...train.tripIds].some((id) => id?.toLowerCase().includes(search))));
-    trainLayer.render(visible, snapshot.timestamp);
+    visible = allTrains().filter((train) =>
+      (!filter.value || filter.value === train.status) && (!search || train.search.includes(search)));
+    trainLayer.render(visible);
     // Rebuilding an open select closes it, so options are only replaced when they change.
-    const options = visible.map((train) => [
-      train.key,
-      [train.trainId, ...train.tripIds].filter(Boolean).join(' · ') || 'Tren sin identificador publicado',
-    ]);
+    const options = visible.map((train) => [train.key, train.listLabel]);
     const signature = options.flat().join('\n');
     if (signature !== optionsSignature) {
       optionsSignature = signature;
@@ -69,70 +71,140 @@ function startApplication() {
       if (options.some(([key]) => key === selected)) results.value = selected;
     }
     locate.disabled = !results.value;
-    byId('visible-count').textContent = receivedAt ? visible.length + ' trenes visibles' : '— trenes visibles';
+    setText(byId('visible-count'), anyReceived() ? visible.length + ' trenes visibles' : '— trenes visibles');
+  }
+
+  function renderTotals() {
+    const trains = allTrains();
+    const counts = Object.fromEntries([...counters.keys()].map((status) => [status, 0]));
+    for (const train of trains) counts[train.status]++;
+    const received = anyReceived();
+    for (const [status, count] of counters) setText(count, received ? counts[status] : '—');
+    setText(byId('total'), received ? trains.length : '—');
+  }
+
+  // The header badge and summary combine the state of every enabled source.
+  function renderConnection() {
+    const states = [...sources.values()].map((source) => source.state);
+    let state;
+    if (!states.length) state = 'none';
+    else if (states.every((value) => value === 'ok')) state = 'ok';
+    else if (states.includes('offline')) state = 'offline';
+    else if (states.every((value) => value === 'paused')) state = 'paused';
+    else if (states.includes('error')) state = states.includes('ok') ? 'partial' : 'error';
+    else state = 'loading';
+    byId('connection-badge').dataset.state = state;
+    setText(byId('connection-label'), CONNECTION_LABELS[state]);
+    const connected = states.filter((value) => value === 'ok').length;
+    setText(byId('connection'), states.length
+      ? connected + ' de ' + states.length + (states.length === 1 ? ' fuente conectada.' : ' fuentes conectadas.')
+      : 'Selecciona al menos un operador para ver trenes.');
   }
 
   /*
-   * The Renfe timestamp shows a constant offset of unconfirmed origin, so freshness is
-   * judged by whether that timestamp keeps advancing, never by comparing it with the clock.
+   * Freshness is judged by whether the source keeps changing, never by comparing its clock
+   * with ours: Renfe's timestamp has an unexplained offset and FGC publishes no timestamp.
    */
-  function renderFreshness() {
-    if (!receivedAt) return;
+  function renderFreshness(source) {
+    if (!source.receivedAt) return;
+    const { staleAfter } = SOURCES[source.id];
     const now = Date.now();
-    const source = timestampMillis(snapshot.timestamp);
+    const timestamp = timestampMillis(source.snapshot.timestamp);
     let message;
-    if (now - receivedAt > UPDATE.staleAfter) {
-      message = 'Sin datos nuevos desde hace ' + formatDuration(now - receivedAt) +
+    if (now - source.receivedAt > staleAfter) {
+      message = 'Sin datos nuevos desde hace ' + formatDuration(now - source.receivedAt) +
         '. Se muestran las últimas posiciones recibidas.';
-    } else if (!source) {
-      message = 'Renfe no indica la hora de los datos. No se puede confirmar su frescura.';
-    } else if (now - sourceChangedAt > UPDATE.staleAfter) {
-      message = 'La hora de Renfe no avanza desde hace ' + formatDuration(now - sourceChangedAt) +
-        '. Las posiciones podrían estar desactualizadas.';
+    } else if (now - source.changedAt > staleAfter) {
+      message = (timestamp ? 'La hora de la fuente no avanza' : 'Las posiciones no cambian') +
+        ' desde hace ' + formatDuration(now - source.changedAt) + '. Podrían estar desactualizadas.';
+    } else if (!source.changes) {
+      // Nothing can be claimed about updates until a change has actually been observed.
+      message = 'Comprobando si la fuente actualiza sus datos. Las posiciones pueden no corresponder al instante actual.';
+    } else if (timestamp) {
+      message = 'La fuente está actualizando los datos. Las posiciones pueden no corresponder al instante actual.';
     } else {
-      message = 'Renfe está actualizando los datos. Las posiciones pueden no corresponder al instante actual.';
+      message = 'La fuente no indica la hora de sus datos. Las posiciones cambian con normalidad, ' +
+        'pero pueden no corresponder al instante actual.';
     }
-    const freshness = byId('freshness');
-    if (freshness.textContent !== message) freshness.textContent = message;
+    setText(source.fields.freshness, message);
   }
 
-  const refresh = startPolling({
-    onData(data, time) {
-      // An empty but valid response is more likely a publishing glitch than an empty network.
-      if (!data.trains.length && snapshot.trains.length) {
-        byId('data-note').textContent =
-          'La última respuesta no contiene trenes válidos. Se mantienen las posiciones anteriores.';
-        return;
-      }
-      if (data.timestamp !== snapshot.timestamp) sourceChangedAt = time;
-      snapshot = data;
-      receivedAt = time;
-      const counts = Object.fromEntries([...counters.keys()].map((status) => [status, 0]));
-      for (const train of data.trains) counts[train.status]++;
-      for (const [status, count] of counters) count.textContent = counts[status];
-      byId('total').textContent = data.trains.length;
-      byId('received').textContent = formatTime(time);
-      byId('source-time').textContent = formatTimestamp(data.timestamp);
-      const source = timestampMillis(data.timestamp);
-      byId('offset').textContent = source
-        ? (time >= source ? '' : '−') + formatDuration(Math.abs(time - source)) : 'Sin información';
-      byId('data-note').textContent = [
-        data.trains.length ? '' : 'La respuesta no contiene trenes válidos.',
-        data.invalid ? 'Registros omitidos por coordenadas o identificadores inválidos: ' + data.invalid + '.' : '',
-        data.duplicates ? 'Registros repetidos del mismo tren agrupados: ' + data.duplicates + '.' : '',
-      ].filter(Boolean).join(' ');
-      renderFiltered();
-      renderFreshness();
-    },
-    onStatus(state, message) {
-      byId('connection').textContent = message;
-      byId('connection-badge').dataset.state = state;
-      byId('connection-label').textContent = CONNECTION_LABELS[state];
-    },
-    onSchedule(time) {
-      byId('next').textContent = time ? formatTime(time) : '—';
-    },
-  });
+  function handleData(source, data, time) {
+    // An empty but valid response is more likely a publishing glitch than an empty network.
+    if (!data.trains.length && source.snapshot.trains.length) {
+      setText(source.fields.note,
+        'La última respuesta no contiene trenes válidos. Se mantienen las posiciones anteriores.');
+      return;
+    }
+    // Sources without a timestamp count as changed when any published position changes.
+    const signature = data.timestamp ??
+      data.trains.map((train) => train.key + '@' + train.latitude + ',' + train.longitude).join('|');
+    if (signature !== source.signature) {
+      if (source.signature) source.changes++;
+      source.signature = signature;
+      source.changedAt = time;
+    }
+    source.snapshot = data;
+    source.receivedAt = time;
+    const { fields } = source;
+    setText(fields.total, data.trains.length);
+    setText(fields.received, formatTime(time));
+    const timestamp = timestampMillis(data.timestamp);
+    setText(fields['source-time'], timestamp ? formatTimestamp(data.timestamp) : 'Sin información');
+    setText(fields.offset, timestamp
+      ? (time >= timestamp ? '' : '−') + formatDuration(Math.abs(time - timestamp)) : 'Sin información');
+    setText(fields.note, [
+      data.trains.length ? '' : 'La respuesta no contiene trenes válidos.',
+      data.invalid ? 'Registros omitidos por coordenadas o identificadores inválidos: ' + data.invalid + '.' : '',
+      data.duplicates ? 'Registros repetidos del mismo tren agrupados: ' + data.duplicates + '.' : '',
+    ].filter(Boolean).join(' '));
+    renderFiltered();
+    renderTotals();
+    renderFreshness(source);
+  }
+
+  function enableSource(id) {
+    const panel = byId('source-panel-template').content.firstElementChild.cloneNode(true);
+    const fields = Object.fromEntries([...panel.querySelectorAll('[data-field]')]
+      .map((element) => [element.dataset.field, element]));
+    fields.name.textContent = SOURCES[id].label;
+    const source = {
+      id, panel, fields, state: 'loading', snapshot: { trains: [], timestamp: null },
+      receivedAt: 0, changedAt: 0, changes: 0, signature: '',
+    };
+    sources.set(id, source);
+    source.poller = startPolling(id, {
+      onData: (data, time) => handleData(source, data, time),
+      onStatus(state, message) {
+        source.state = state;
+        setText(fields.status, message);
+        renderConnection();
+      },
+      onSchedule: (time) => setText(fields.next, time ? formatTime(time) : '—'),
+    });
+  }
+
+  function disableSource(id) {
+    const source = sources.get(id);
+    source.poller.stop();
+    source.panel.remove();
+    sources.delete(id);
+  }
+
+  // Applies a new selection: stops removed sources and starts added ones, nothing else.
+  function applySources(ids) {
+    for (const id of [...sources.keys()]) if (!ids.includes(id)) disableSource(id);
+    for (const id of Object.keys(SOURCES)) if (ids.includes(id) && !sources.has(id)) enableSource(id);
+    const ordered = Object.keys(SOURCES).filter((id) => sources.has(id));
+    byId('source-panels').replaceChildren(...ordered.map((id) => sources.get(id).panel));
+    renderFiltered();
+    renderTotals();
+    renderConnection();
+  }
+
+  renderSourceOptions(byId('source-options'), applySources);
+  applySources(loadEnabledSources());
+
   query.addEventListener('input', renderFiltered);
   query.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
@@ -147,10 +219,12 @@ function startApplication() {
     renderFiltered();
   });
   byId('reset-map').addEventListener('click', () => moveView(map, MAP_CONFIG.center, MAP_CONFIG.zoom));
-  byId('refresh').addEventListener('click', refresh);
+  byId('refresh').addEventListener('click', () => {
+    for (const source of sources.values()) source.poller.refresh();
+  });
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(map.getContainer());
   // Freshness depends on elapsed time, so it is re-evaluated even when no response arrives.
-  setInterval(renderFreshness, UPDATE.freshnessCheck);
+  setInterval(() => sources.forEach(renderFreshness), UPDATE.freshnessCheck);
 }
 
 if (globalThis.L) startApplication();
