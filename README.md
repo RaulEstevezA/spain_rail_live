@@ -17,6 +17,7 @@ Only sources that publish real positions are included. Operators that publish ti
 - Grouping of crowded markers below zoom level 10; selecting a group zooms into it.
 - Popup per train with the operator, status, coordinates and every field its source publishes (see [Data sources](#data-sources)). Missing fields read "Sin información".
 - Search by train ID, trip ID or line (Cercanías and FGC).
+- Jump to a Spanish postal code: the map centres on its approximate location without hiding trains or changing filters. The lookup uses a local file and queries no external service.
 - Only markers near the visible area are kept in the page, so hundreds of trains stay smooth to pan and zoom.
 - Independent polling per source (Renfe long distance every 15 seconds, Cercanías every 20 seconds, FGC every 60 seconds), manual refresh, no overlapping requests, progressive retry delays and `Retry-After` support.
 - Polling pauses while the tab is hidden or the browser is offline, and resumes only when an update is due.
@@ -52,6 +53,7 @@ map.html ── app.js ── polling.js (Renfe LD)  ──▶  /           ─�
 | `polling.js` | One poller per source: scheduling, retries, visibility and network events, connection state, `stop()` |
 | `sources.js` | Stored operator selection and the shared checkbox list |
 | `menu.js` | Operator selection on the menu page |
+| `postal.js` | Postal code validation and lookup in `data/postal-codes.json`, loaded on first use |
 | `map.js` | Leaflet map, marker reconciliation, grouping, transitions and popups |
 | `app.js` | Statistics, filters, search, freshness messages and controls |
 | `theme.js` | Light and dark theme (classic script so it applies before the first paint) |
@@ -64,6 +66,7 @@ Every normalizer produces the same train shape, so the map, filters and statisti
 .
 ├── assets/icons/
 ├── css/styles.css
+├── data/postal-codes.json
 ├── js/
 │   ├── api.js
 │   ├── app.js
@@ -71,10 +74,12 @@ Every normalizer produces the same train shape, so the map, filters and statisti
 │   ├── map.js
 │   ├── menu.js
 │   ├── polling.js
+│   ├── postal.js
 │   ├── sources.js
 │   └── theme.js
 ├── index.html
 ├── map.html
+├── tools/build_postal_codes.py
 ├── LICENSE
 └── README.md
 ```
@@ -104,6 +109,16 @@ The app reads FGC's [Geotren dataset](https://dadesobertes.fgc.cat/explore/datas
 - The dataset carries no timestamp, so freshness is judged by whether the published positions change.
 - FGC republishes the dataset every 2 minutes (measured on 1 December 2026, with an occasional longer gap). The app polls every 60 seconds, so new data appears within a minute.
 - The API allows 5,000 requests per day per client. Polling every 60 seconds uses at most 1,440 per day for a visitor who keeps the map open all day.
+
+### Postal codes
+
+`data/postal-codes.json` holds the 11,150 Spanish postal codes from the [GeoNames postal code dump](https://download.geonames.org/export/zip/) (CC BY 4.0), with an approximate centre, a place name and, for codes covering several places, their bounding box. It is about 600 KB (about 200 KB compressed) and is downloaded only on the first search. GeoNames assigns several urban codes the same city-centre point (for example in Valencia, Málaga or Palma), so in those cities the map centres on the city rather than the district.
+
+To regenerate it, download `ES.zip`, extract `ES.txt` and run:
+
+```bash
+python3 tools/build_postal_codes.py ES.txt > data/postal-codes.json
+```
 
 ## Cloudflare Worker and CORS
 
@@ -149,6 +164,7 @@ The offset affects only the long-distance feed: the Cercanías feed, from the sa
 ## Data use and attribution
 
 - Train data: [Renfe Data](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) and [Dades Obertes FGC](https://dadesobertes.fgc.cat/explore/dataset/posicionament-dels-trens/), both licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data is normalized for display.
+- Postal codes: [GeoNames](https://www.geonames.org/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Base map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), used under the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 - Map library: [Leaflet](https://github.com/Leaflet/Leaflet/blob/v1.9.4/LICENSE), BSD-2-Clause license.
 
