@@ -5,6 +5,19 @@ import { API_URL, STATUS, UPDATE } from './config.js';
 
 const identifier = (value) => typeof value === 'string' && value.trim() ? value.trim() : null;
 
+// (0, 0) is a common placeholder for a missing GPS fix, not a real position in this feed.
+const validCoordinates = (latitude, longitude) =>
+  Number.isFinite(latitude) && Number.isFinite(longitude) &&
+  Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && (latitude !== 0 || longitude !== 0);
+
+const HTTP_MESSAGES = Object.freeze({
+  403: 'La API no permite el acceso desde este origen.',
+  429: 'Se alcanzó el límite de peticiones.',
+  502: 'La fuente de datos de Renfe no está disponible temporalmente.',
+  503: 'La API no está disponible temporalmente.',
+  504: 'Renfe tardó demasiado en responder.',
+});
+
 /**
  * Converts a GTFS snapshot into valid, uniquely identified trains.
  * Renfe may publish one vehicle several times with different trip variants,
@@ -29,8 +42,7 @@ export function normalizeSnapshot(payload) {
     const entityId = identifier(entity.id);
     const key = trainId ? 'train:' + trainId : entityId ? 'entity:' + entityId : tripId && 'trip:' + tripId;
     const { latitude, longitude } = vehicle.position ?? {};
-    if (!key || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-        Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    if (!key || !validCoordinates(latitude, longitude)) {
       invalid++;
       continue;
     }
@@ -67,8 +79,7 @@ export async function fetchSnapshot(signal) {
       throw new Error('No se pudo conectar con la API.');
     }
     if (!response.ok) {
-      const error = new Error(response.status === 429
-        ? 'Se alcanzó el límite de peticiones.' : 'La API respondió con HTTP ' + response.status + '.');
+      const error = new Error(HTTP_MESSAGES[response.status] ?? 'La API respondió con HTTP ' + response.status + '.');
       const retry = response.headers.get('Retry-After');
       error.retryAfter = retry ? Math.max(0, /^\d+$/.test(retry)
         ? Number(retry) * 1000 : Date.parse(retry) - Date.now()) || 0 : 0;
