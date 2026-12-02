@@ -25,6 +25,7 @@ Only sources that publish real positions are included. Operators that publish ti
 - Independent polling per source (Renfe long distance every 15 seconds, Cercanías every 20 seconds, FGC every 60 seconds), manual refresh, no overlapping requests, progressive retry delays and `Retry-After` support.
 - Polling pauses while the tab is hidden or the browser is offline, and resumes only when an update is due.
 - Smooth visual transitions between received positions (never extrapolated), disabled with `prefers-reduced-motion`.
+- A link at the end of the side panel lets visitors report errors or send suggestions to contact.raulesteveza@gmail.com. Their email opens with technical details already included (page, browser, filters, the state of each source and the selected train), which they can delete before sending. The page itself sends nothing.
 - Statistics panel, combined connection indicator and one status panel per operator with last receipt time, source time, measured offset and next update.
 - Local search by train or trip ID (Enter locates a single match), status filter, visible counter and map centring.
 - English and Spanish share the portfolio’s `localStorage["lang"]` preference. The menu uses a dark theme. The map follows the system theme until the visitor chooses one.
