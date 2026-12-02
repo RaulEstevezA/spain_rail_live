@@ -1,5 +1,5 @@
 /** Connects the dashboard controls, train layer and one poller per enabled data source. */
-import { createTrainLayer, initializeMap, moveView } from './map.js';
+import { createTrainLayer, delayBand, initializeMap, moveView } from './map.js';
 import { CONNECTION_LABELS, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
 import { findPostalCode, isPostalCode } from './postal.js';
@@ -80,6 +80,9 @@ function startApplication() {
         hidden.add(train.key);
         merged.set(twin.key, {
           ...twin,
+          // Both feeds publish delays for these trains; Cercanías is preferred, like its position.
+          delay: twin.delay ?? train.delay,
+          canceled: twin.canceled || train.canceled,
           search: twin.search + ' ' + train.search,
           listLabel: [twin.listLabel, ...train.tripIds].join(' · '),
           details: [...twin.details,
@@ -122,6 +125,10 @@ function startApplication() {
     const received = anyReceived();
     for (const [status, count] of counters) setText(count, received ? counts[status] : '—');
     setText(byId('total'), received ? trains.length : '—');
+    // Only counted while some enabled source has delivered delays.
+    const delays = [...sources.values()].some((source) => source.snapshot.delayed != null);
+    setText(byId('delayed-total'), received && delays
+      ? trains.filter((train) => delayBand(train.delay)).length : '—');
     setText(byId('merge-note'), mergedCount
       ? translate('Trenes publicados en dos fuentes y mostrados una sola vez: ') + mergedCount + '.' : '');
   }
@@ -192,6 +199,9 @@ function startApplication() {
     source.receivedAt = time;
     const { fields } = source;
     setText(fields.total, data.trains.length);
+    fields['delay-row'].hidden = !SOURCES[source.id].delaysUrl;
+    setText(fields.delays, data.delayed == null ? translate('No disponibles')
+      : data.delayed + translate(' de ') + data.trains.length + translate(' trenes'));
     setText(fields.received, formatTime(time));
     const timestamp = timestampMillis(data.timestamp);
     setText(fields['source-time'], timestamp
