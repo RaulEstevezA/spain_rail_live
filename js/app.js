@@ -1,10 +1,10 @@
 /** Connects the dashboard controls, train layer and one poller per enabled data source. */
 import { createTrainLayer, delayBand, initializeMap, moveView } from './map.js';
-import { CERCANIAS_AREAS, CONNECTION_LABELS, DELAY, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+import { CERCANIAS_AREAS, CONNECTION_LABELS, CONTACT_EMAIL, DELAY, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
 import { findPostalCode, isPostalCode } from './postal.js';
 import { loadEnabledSources, renderSourceOptions } from './sources.js';
-import { cercaniasArea, loadTimetableIndex, productOf } from './timetable.js';
+import { cercaniasArea, loadTimetableIndex, productOf, timetableDate } from './timetable.js';
 
 import { english, localizeMapPage, translate } from './map-language.js';
 
@@ -423,6 +423,32 @@ function startApplication() {
   byId('reset-map').addEventListener('click', () => moveView(map, MAP_CONFIG.center, MAP_CONFIG.zoom));
   byId('refresh').addEventListener('click', () => {
     for (const source of sources.values()) source.poller.refresh();
+  });
+  /*
+   * The page sends nothing itself: the contact link opens the visitor's email with the
+   * state needed to reproduce a problem, which they can read and delete before sending.
+   */
+  byId('contact-link').addEventListener('click', (event) => {
+    const filters = [['búsqueda', query.value], ['estado', filter.value], ['servicio', serviceFilter.value],
+      ['retraso', delayFilter.value]].filter(([, value]) => value).map(([name, value]) => name + '=' + value);
+    const selected = trainLayer.selected();
+    const details = [
+      'Fecha: ' + new Date().toISOString(),
+      'Página: ' + location.href,
+      'Idioma: ' + (english ? 'en' : 'es') + ' · Tema: ' + (document.documentElement.dataset.theme ?? '—'),
+      'Navegador: ' + navigator.userAgent,
+      'Ventana: ' + innerWidth + '×' + innerHeight,
+      'Horarios: ' + (timetableDate() ?? 'no cargados'),
+      'Filtros: ' + (filters.join(', ') || 'ninguno'),
+      'Tren seleccionado: ' + (selected ? selected.title + ' (' + selected.key + ')' : 'ninguno'),
+      ...(sources.size ? [...sources.values()].map((source) => 'Fuente ' + source.id + ': ' + source.state + ' · ' +
+        source.snapshot.trains.length + ' trenes · recibida ' + (source.receivedAt
+          ? new Date(source.receivedAt).toISOString() : 'nunca') + ' · ' + source.fields.status.textContent)
+        : ['Fuentes: ninguna activa']),
+    ];
+    event.currentTarget.href = 'mailto:' + CONTACT_EMAIL +
+      '?subject=' + encodeURIComponent(translate('Spain Rail Live: error o sugerencia')) +
+      '&body=' + encodeURIComponent('\n\n\n-- \n' + translate('Datos técnicos (puedes borrarlos):') + '\n' + details.join('\n'));
   });
   new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(map.getContainer());
   // Freshness depends on elapsed time, so it is re-evaluated even when no response arrives.
