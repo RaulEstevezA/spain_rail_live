@@ -88,7 +88,11 @@ const messages = new Map(Object.entries({
   " min de adelanto": " min early",
   "No disponibles": "Unavailable",
   " trenes": " trains",
-  "La respuesta de retrasos no tiene la estructura GTFS esperada.": "The delays response does not use the expected GTFS format."
+  "La respuesta de retrasos no tiene la estructura GTFS esperada.": "The delays response does not use the expected GTFS format.",
+  "Posición publicada": "Published position",
+  "Sin cambios desde hace ": "Unchanged for ",
+  "Sin cambios desde hace al menos ": "Unchanged for at least ",
+  " (podría estar desactualizada)": " (may be out of date)"
 }));
 
 let stored;
