@@ -423,6 +423,8 @@ body {
   gap: var(--space-4) var(--space-12);
 }
 .stats dd { margin: 0; text-align: end; }
+/* The hint resets margins, so it needs its own gap above the refresh button when shown. */
+#merge-note:not(:empty) { margin-block-end: var(--space-12); }
 /* Optional rows wrap their dt/dd pair; when shown they join the parent grid. */
 .stats__row:not([hidden]) { display: contents; }
 .monitor input:not([type="checkbox"]), .monitor select, .monitor button, .map-actions button {
