@@ -129,7 +129,9 @@ Timetables come from Renfe's static GTFS for [high-speed, long- and medium-dista
 - `index.json` (about 50 KB): station names, the service of each long-distance train and the available Cercanías areas. Loaded with the map.
 - `long-distance.json` (about 260 KB) and one `cercanias-NN.json` per area (9 KB to 730 KB): each train's stops and times. Loaded when a train is opened, only for its area.
 
-Trains are keyed by number (and line for Cercanías), which is what the live feeds publish, so the files remain useful after the generation day. Stops and times are those scheduled on that day or, for a train that does not run then, on its most frequent calendar; they may differ on other days, and the side panel says so. To regenerate them, download and unzip both GTFS files and run:
+Trains are keyed by number (and line for Cercanías), which is what the live feeds publish, so the files remain useful after the generation day. Stops and times are those scheduled on that day or, for a train that does not run then, on its most frequent calendar; they may differ on other days, and the side panel says so.
+
+The `update-timetables.yml` workflow regenerates them every Wednesday at 03:30 UTC and can also be run by hand from the Actions tab. It commits only when a train changes, not just the generation date, and then starts the demo deployment. If the generated files are far smaller than usual, for example after an incomplete download, it fails without touching the published timetables. To regenerate them by hand, download and unzip both GTFS files and run:
 
 ```bash
 python3 tools/build_timetable.py ld_folder cercanias_folder data/timetable
@@ -188,7 +190,7 @@ Freshness is still judged by whether each source keeps changing and whether new 
 
 - Only Renfe (long distance and Cercanías) and FGC are shown. Iryo, Ouigo, Metrovalencia, Euskotren and other operators publish no open positions that could be verified.
 - FGC station codes are shown as published, without station names.
-- Scheduled timetables are generated for one day and must be regenerated when Renfe changes its timetables.
+- Scheduled timetables are generated for one day and regenerated weekly, so a Renfe timetable change may take up to seven days to show.
 - FGC data carries no timestamp, so its age cannot be shown.
 - Marker transitions span most of the update interval, so a marker reaches the latest received position shortly before the next update.
 - The OpenStreetMap base map keeps its light style in dark mode.
