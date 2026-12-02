@@ -33,7 +33,7 @@ const setText = (element, text) => {
 
 function startApplication() {
   const map = initializeMap();
-  const trainLayer = createTrainLayer(map, formatTimestamp);
+  const trainLayer = createTrainLayer(map, formatTimestamp, byId('train-panel'));
   const query = byId('query');
   const filter = byId('status-filter');
   const serviceFilter = byId('service-filter');
