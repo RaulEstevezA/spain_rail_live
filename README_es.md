@@ -14,6 +14,7 @@ La aplicación presenta las posiciones publicadas y conserva los identificadores
 - Un tren cuya posición publicada no cambia durante 5 minutos o más sin estar detenido en una estación se muestra atenuado y con borde discontinuo, porque su posición podría estar desactualizada.
 - Cada fuente tiene su propio intervalo de consulta. El mapa muestra el estado de conexión, la recepción más reciente, la hora publicada cuando existe, el desfase y la siguiente consulta. Hay actualización manual, cancelación, reintentos progresivos y soporte para `Retry-After`. Las consultas se pausan en segundo plano o sin conexión.
 - Los marcadores se reutilizan y se muestran cerca del área visible. El desplazamiento visual interpola entre posiciones recibidas y respeta `prefers-reduced-motion`.
+- Al final del panel lateral, un enlace a contact.raulesteveza@gmail.com permite informar de errores o enviar sugerencias. El correo se abre con datos técnicos ya incluidos (página, navegador, filtros, estado de cada fuente y tren seleccionado) y la persona puede borrarlos antes de enviarlo. La página no envía nada por sí misma.
 - La interfaz está disponible en español e inglés y comparte la clave `lang` del portfolio. El menú usa tema oscuro. El tema del mapa sigue la preferencia del sistema hasta que el visitante elige uno.
 
 ## Arquitectura
