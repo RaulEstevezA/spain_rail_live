@@ -1,9 +1,10 @@
 /** Connects the dashboard controls, train layer and one poller per enabled data source. */
 import { createTrainLayer, delayBand, initializeMap, moveView } from './map.js';
-import { CONNECTION_LABELS, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+import { CERCANIAS_AREAS, CONNECTION_LABELS, DELAY, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
 import { startPolling } from './polling.js';
 import { findPostalCode, isPostalCode } from './postal.js';
 import { loadEnabledSources, renderSourceOptions } from './sources.js';
+import { cercaniasArea, loadTimetableIndex, productOf } from './timetable.js';
 
 import { english, localizeMapPage, translate } from './map-language.js';
 
@@ -35,6 +36,8 @@ function startApplication() {
   const trainLayer = createTrainLayer(map, formatTimestamp);
   const query = byId('query');
   const filter = byId('status-filter');
+  const serviceFilter = byId('service-filter');
+  const delayFilter = byId('delay-filter');
   const results = byId('results');
   const locate = byId('locate');
   const counters = new Map();
@@ -42,6 +45,7 @@ function startApplication() {
   const sources = new Map();
   let visible = [];
   let optionsSignature = '';
+  let servicesSignature = '';
 
   Object.entries(STATUS).forEach(([status, label]) => {
     filter.add(new Option(translate(label), status));
@@ -94,6 +98,69 @@ function startApplication() {
   }
 
   /*
+   * Service keys used by the service filter: "ld:<product>" for long distance (from the
+   * timetable; "ld:" when unknown), "cer:<area>:<line>" for Cercanías and "fgc:<line>".
+   * Long-distance trains also get their product in the title and search text.
+   */
+  function withService(train) {
+    if (train.source === 'renfe') {
+      const product = productOf(train.trainId);
+      if (!product) return { ...train, services: ['ld:'] };
+      return {
+        ...train, product, services: ['ld:' + product],
+        title: 'Renfe · ' + product + ' · ' + (train.trainId ?? train.tripIds[0]),
+        listLabel: train.listLabel.replace('Renfe · ', 'Renfe · ' + product + ' · '),
+        search: train.search + ' ' + product.toLowerCase(),
+      };
+    }
+    if (train.source === 'cercanias') {
+      const area = train.tripIds.map(cercaniasArea).find(Boolean);
+      const city = area && CERCANIAS_AREAS[area];
+      return {
+        ...train, services: train.lines.map((line) => 'cer:' + (area ?? '') + ':' + line),
+        search: city ? train.search + ' ' + city.toLowerCase() : train.search,
+      };
+    }
+    return { ...train, services: train.lines.map((line) => 'fgc:' + line) };
+  }
+
+  function serviceLabel(key) {
+    const [kind, first, second] = key.split(':');
+    if (kind === 'ld') return first || translate('Sin clasificar');
+    if (kind === 'cer') return (CERCANIAS_AREAS[first] ?? translate('Otro núcleo')) + ' · ' + second;
+    return first;
+  }
+
+  const SERVICE_GROUPS = [['ld', 'Renfe · Alta velocidad, larga y media distancia'],
+    ['cer', 'Renfe · Cercanías y Rodalies'], ['fgc', 'FGC · Ferrocarrils de la Generalitat de Catalunya']];
+  const naturalOrder = new Intl.Collator('es', { numeric: true }).compare;
+
+  // Offers only the services present in the current data; keeps the selection if it still exists.
+  function renderServiceOptions(trains) {
+    const keys = [...new Set(trains.flatMap((train) => train.services))].sort((a, b) => naturalOrder(serviceLabel(a), serviceLabel(b)));
+    const signature = keys.join('|');
+    if (signature === servicesSignature) return;
+    servicesSignature = signature;
+    const selected = serviceFilter.value;
+    const groups = SERVICE_GROUPS.map(([kind, label]) => {
+      const group = document.createElement('optgroup');
+      group.label = translate(label);
+      group.append(...keys.filter((key) => key.startsWith(kind + ':')).map((key) => new Option(serviceLabel(key), key)));
+      return group;
+    }).filter((group) => group.children.length);
+    serviceFilter.replaceChildren(new Option(translate('Todos los servicios'), ''), ...groups);
+    serviceFilter.value = keys.includes(selected) ? selected : '';
+  }
+
+  const DELAY_FILTERS = Object.freeze({
+    ontime: (train) => train.delay !== null && train.delay < DELAY.minor,
+    late: (train) => train.delay !== null && train.delay >= DELAY.minor,
+    major: (train) => train.delay !== null && train.delay >= DELAY.major,
+    unknown: (train) => train.delay === null,
+    still: (train) => !!train.still?.flagged,
+  });
+
+  /*
    * Combines every enabled source. A long-distance train with the same number as a
    * Cercanías train less than `crossFeedMergeDistance` away is the same train published
    * twice: the Cercanías entry (line and own timestamp) is kept and gains the long-distance
@@ -129,15 +196,19 @@ function startApplication() {
     const now = Date.now();
     return [...sources.values()].flatMap((source) => source.snapshot.trains
       .filter((train) => !hidden.has(train.key))
-      .map((train) => withStillness(merged.get(train.key) ?? train, now)));
+      .map((train) => withService(withStillness(merged.get(train.key) ?? train, now))));
   }
 
   const anyReceived = () => [...sources.values()].some((source) => source.receivedAt);
 
   function renderFiltered() {
     const search = query.value.trim().toLowerCase();
-    visible = allTrains().filter((train) =>
-      (!filter.value || filter.value === train.status) && (!search || train.search.includes(search)));
+    const trains = allTrains();
+    renderServiceOptions(trains);
+    const delayTest = DELAY_FILTERS[delayFilter.value];
+    visible = trains.filter((train) =>
+      (!filter.value || filter.value === train.status) && (!search || train.search.includes(search)) &&
+      (!serviceFilter.value || train.services.includes(serviceFilter.value)) && (!delayTest || delayTest(train)));
     trainLayer.render(visible);
     // Rebuilding an open select closes it, so options are only replaced when they change.
     const options = visible.map((train) => [train.key, train.listLabel]);
@@ -299,7 +370,16 @@ function startApplication() {
   renderSourceOptions(byId('source-options'), applySources, { formatLabel: translate });
   applySources(loadEnabledSources());
 
+  // Station names and long-distance products arrive with the timetable index.
+  loadTimetableIndex().then((loaded) => {
+    if (!loaded) return;
+    renderFiltered();
+    renderTotals();
+  });
+
   query.addEventListener('input', renderFiltered);
+  serviceFilter.addEventListener('change', renderFiltered);
+  delayFilter.addEventListener('change', renderFiltered);
   query.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
     const key = visible.length === 1 ? visible[0].key : results.value;
@@ -309,7 +389,7 @@ function startApplication() {
   results.addEventListener('change', () => { locate.disabled = !results.value; });
   locate.addEventListener('click', () => trainLayer.focus(results.value));
   byId('clear').addEventListener('click', () => {
-    query.value = filter.value = results.value = byId('postal-code').value = '';
+    query.value = filter.value = serviceFilter.value = delayFilter.value = results.value = byId('postal-code').value = '';
     byId('postal-status').textContent = '';
     renderFiltered();
   });
