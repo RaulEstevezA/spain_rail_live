@@ -515,6 +515,22 @@ button:disabled { color: var(--muted); }
 .STOPPED_AT { background: #9c4221; }
 .INCOMING_AT { background: #14633d; }
 .train-marker__symbol { display: flex; align-items: center; gap: var(--space-4); }
+/* Delay badge on the marker's top-right corner; the number carries the meaning, not the colour. */
+.delay-badge {
+  position: absolute;
+  inset: -9px -12px auto auto;
+  min-inline-size: 1.25rem;
+  padding: 0 3px;
+  border: 1.5px solid white;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.delay-badge--minor { background: #fbbf24; color: #1f2328; }
+.delay-badge--major { background: #c62828; color: white; }
+.delay-badge--inline { position: static; display: inline-block; font-weight: 700; }
 .leaflet-popup-content dd { margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .leaflet-popup-content dt { font-weight: 700; }
 
