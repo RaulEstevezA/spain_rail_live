@@ -114,6 +114,8 @@ const messages = new Map(Object.entries({
   "Sin retraso publicado": "No published delay",
   "Ver todos los detalles": "See all details",
   "Ver en el mapa": "Show on map",
+  "Spain Rail Live: error o sugerencia": "Spain Rail Live: error or suggestion",
+  "Datos técnicos (puedes borrarlos):": "Technical details (you can delete them):",
   "Este tren no se muestra ahora en el mapa: puede estar oculto por los filtros o haber dejado de publicarse.": "This train is not shown on the map right now: it may be hidden by the filters or no longer published."
 }));
 
