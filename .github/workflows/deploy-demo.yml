@@ -37,7 +37,7 @@ jobs:
           fi
 
       - name: Check out demo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: source
           persist-credentials: false
@@ -61,7 +61,7 @@ jobs:
           done
 
       - name: Check out portfolio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: RaulEstevezA/RaulEstevezA.github.io
           ref: main
