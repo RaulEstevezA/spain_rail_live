@@ -1,0 +1,114 @@
+name: Update timetables
+
+# Regenerates data/timetable/ from Renfe's static GTFS and deploys the demo when it changes.
+on:
+  schedule:
+    # Wednesdays at 03:30 UTC: a weekday keeps commuter timetables representative.
+    - cron: '30 3 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  # Commits pushed with GITHUB_TOKEN do not trigger push workflows, so the deploy is started here.
+  actions: write
+
+concurrency:
+  group: update-timetables
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download Renfe GTFS
+        run: |
+          set -euo pipefail
+          gtfs="$RUNNER_TEMP/gtfs"
+          mkdir -p "$gtfs/ld" "$gtfs/cercanias"
+          download() {
+            curl --fail --silent --show-error --location --retry 3 --retry-delay 30 \
+              --max-time 300 --output "$1" "$2"
+          }
+          download "$gtfs/ld.zip" https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
+          download "$gtfs/cercanias.zip" https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip
+          unzip -q -o "$gtfs/ld.zip" -d "$gtfs/ld"
+          unzip -q -o "$gtfs/cercanias.zip" -d "$gtfs/cercanias"
+          for folder in ld cercanias; do
+            for file in stops.txt routes.txt trips.txt stop_times.txt; do
+              test -s "$gtfs/$folder/$file" || { echo "::error::Missing $folder/$file in Renfe's GTFS."; exit 1; }
+            done
+          done
+
+      - name: Build timetables
+        run: |
+          set -euo pipefail
+          # Rebuilt from scratch so areas that are no longer published do not keep old files.
+          rm -rf data/timetable
+          python3 tools/build_timetable.py "$RUNNER_TEMP/gtfs/ld" "$RUNNER_TEMP/gtfs/cercanias" data/timetable
+
+      - name: Check generated files
+        run: |
+          python3 - <<'EOF'
+          import glob, json, sys
+          index = json.load(open('data/timetable/index.json'))
+          long_distance = len(json.load(open('data/timetable/long-distance.json')))
+          cercanias = sum(len(json.load(open(path))) for path in glob.glob('data/timetable/cercanias-*.json'))
+          print(f"{index['date']}: {long_distance} long-distance trains, {cercanias} Cercanías trains, "
+                f"{len(index['areas'])} areas, {len(index['stations'])} stations")
+          # Far below the usual figures (about 1,600, 7,700, 15 and 1,500): a broken download
+          # must not replace the published timetables.
+          if long_distance < 800 or cercanias < 4000 or len(index['areas']) < 10 or len(index['stations']) < 800:
+              print('::error::The generated timetables are much smaller than usual; nothing was committed.')
+              sys.exit(1)
+          EOF
+
+      - name: Commit changes
+        id: commit
+        run: |
+          set -euo pipefail
+          git add -A data/timetable
+          if git diff --cached --quiet; then
+            echo "No changes."
+            exit 0
+          fi
+          # index.json records the generation date, so a change there alone is not a new timetable.
+          others="$(git diff --cached --name-only -- data/timetable | grep -v '/index\.json$' || true)"
+          if [[ -z "$others" ]] && python3 - <<'EOF'
+          import json, subprocess, sys
+          old = json.loads(subprocess.check_output(['git', 'show', 'HEAD:data/timetable/index.json']))
+          new = json.load(open('data/timetable/index.json'))
+          old.pop('date', None)
+          new.pop('date', None)
+          sys.exit(0 if old == new else 1)
+          EOF
+          then
+            echo "Only the generation date changed."
+            exit 0
+          fi
+          date="$(python3 -c "import json; print(json.load(open('data/timetable/index.json'))['date'])")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Actualizar los horarios programados de Renfe ($date)"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$attempt" != 3 ]]; then
+              git pull --rebase origin main
+            fi
+          done
+          exit 1
+
+      - name: Deploy demo
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-demo.yml --ref main
