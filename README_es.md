@@ -7,8 +7,11 @@ Spain Rail Live es una demo independiente que muestra en un mapa las posiciones 
 La aplicación presenta las posiciones publicadas y conserva los identificadores de origen. Se ejecuta como un sitio estático en GitHub Pages con HTML, CSS y módulos JavaScript, Leaflet 1.9.4 desde jsDelivr con hashes de integridad, teselas de OpenStreetMap y un Worker de Cloudflare para Renfe.
 
 - Selecciona operadores desde el menú o el mapa. Solo se consultan las fuentes seleccionadas y la selección se guarda en el navegador.
-- Busca por tren, viaje o línea y filtra por estado. Pulsa Intro para localizar una coincidencia única. También puedes centrar el mapa en un código postal español.
+- Busca por tren, viaje, línea, servicio (por ejemplo AVE o Intercity) o núcleo de Cercanías, y filtra por estado, por servicio o línea y por retraso. Pulsa Intro para localizar una coincidencia única. También puedes centrar el mapa en un código postal español.
 - Los marcadores distinguen el estado mediante color y símbolo. Por debajo del nivel de zoom 10, los trenes cercanos se agrupan. La ficha de cada tren muestra los campos disponibles en su fuente.
+- En los trenes de Renfe, el marcador lleva una etiqueta con los minutos de retraso publicados por Renfe a partir de 3 minutos (amarilla) y de 15 minutos (roja). La ficha indica el retraso, el adelanto o la cancelación.
+- La ficha de los trenes de Renfe muestra el servicio, el nombre de la estación, el recorrido, la próxima parada con su hora prevista y estimada, y la lista de paradas programadas.
+- Un tren cuya posición publicada no cambia durante 5 minutos o más sin estar detenido en una estación se muestra atenuado y con borde discontinuo, porque su posición podría estar desactualizada.
 - Cada fuente tiene su propio intervalo de consulta. El mapa muestra el estado de conexión, la recepción más reciente, la hora publicada cuando existe, el desfase y la siguiente consulta. Hay actualización manual, cancelación, reintentos progresivos y soporte para `Retry-After`. Las consultas se pausan en segundo plano o sin conexión.
 - Los marcadores se reutilizan y se muestran cerca del área visible. El desplazamiento visual interpola entre posiciones recibidas y respeta `prefers-reduced-motion`.
 - La interfaz está disponible en español e inglés y comparte la clave `lang` del portfolio. El menú usa tema oscuro. El tema del mapa sigue la preferencia del sistema hasta que el visitante elige uno.
@@ -26,8 +29,10 @@ La aplicación presenta las posiciones publicadas y conserva los identificadores
 | `js/map.js` | Marcadores, agrupaciones, fichas y transiciones |
 | `js/map-language.js`, `js/theme.js` | Traducción y tema del mapa |
 | `js/postal.js`, `data/postal-codes.json` | Búsqueda local de códigos postales |
+| `js/timetable.js`, `data/timetable/` | Horarios programados y nombres de estación de Renfe, cargados bajo demanda |
 | `css/styles.css`, `assets/icons/` | Estilos y recursos estáticos |
 | `tools/build_postal_codes.py` | Generación del índice postal |
+| `tools/build_timetable.py` | Generación de los horarios programados |
 
 Las fuentes convergen en un formato común de tren. Los marcadores se indexan por fuente y vehículo y se actualizan en el sitio. Los valores publicados se insertan como texto mediante `textContent`.
 
@@ -35,9 +40,28 @@ Las fuentes convergen en un formato común de tren. Los marcadores se indexan po
 
 ### Renfe
 
-La [fuente GTFS-Realtime de alta velocidad, larga y media distancia](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) se consulta cada 15 segundos. Publica el identificador de vehículo y viaje, coordenadas, estado y, a veces, el identificador de parada. Se agrupan las variantes de viaje del mismo vehículo y se descartan las entradas sin identificador o con coordenadas inválidas, incluido `(0, 0)`. La fuente carece de nombres de estación, destinos, velocidades, retrasos y horas estimadas de llegada.
+La [fuente GTFS-Realtime de alta velocidad, larga y media distancia](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) se consulta cada 15 segundos. Publica el identificador de vehículo y viaje, coordenadas, estado y, a veces, el identificador de parada. Se agrupan las variantes de viaje del mismo vehículo y se descartan las entradas sin identificador o con coordenadas inválidas, incluido `(0, 0)`. La fuente carece de nombres de estación, destinos, velocidades y retrasos; los retrasos y los horarios proceden de las fuentes descritas más abajo.
 
 La [fuente de Cercanías y Rodalies](https://data.renfe.com/dataset/ubicacion-vehiculos) se consulta cada 20 segundos. La etiqueta del vehículo puede incluir la línea y el andén, y cada posición tiene su propio timestamp. Cuando un tren aparece en varias líneas, se muestran todas en la ficha. Si ambas fuentes de Renfe publican el mismo número a menos de 1 km, se conserva la entrada de Cercanías y se añade el viaje de larga distancia. Si se desactiva Cercanías, vuelve a mostrarse la entrada de larga distancia.
+
+### Retrasos de Renfe
+
+Renfe publica el retraso de cada viaje en dos fuentes GTFS-Realtime de *trip updates*: [`trip_updates_LD.json`](https://gtfsrt.renfe.com/trip_updates_LD.json) para alta velocidad, larga y media distancia, y [`trip_updates.json`](https://gtfsrt.renfe.com/trip_updates.json) para Cercanías y Rodalies. Se consultan junto con las posiciones, a través del Worker, y se cruzan por identificador de viaje. El 2 de diciembre de 2026 tenían retraso publicado 108 de 109 trenes de larga distancia y 382 de 383 de Cercanías.
+
+Se usa el retraso del viaje y, si falta, el de la primera parada actualizada. Los retrasos de más de 24 horas o no numéricos se descartan; el resto se muestra como se publica, porque un retraso de varias horas puede ser real. Si la fuente de retrasos falla, las posiciones se siguen mostrando y el panel de la fuente indica que los retrasos no están disponibles.
+
+### Horarios programados de Renfe
+
+Los horarios proceden de los GTFS estáticos de Renfe para [alta velocidad, larga y media distancia](https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip) y para [Cercanías y Rodalies](https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip). `tools/build_timetable.py` los convierte en archivos JSON compactos en `data/timetable/`:
+
+- `index.json` (unos 50 KB): nombres de estación, servicio de cada tren de larga distancia y núcleos disponibles. Se carga con el mapa.
+- `long-distance.json` (unos 260 KB) y un `cercanias-NN.json` por núcleo (de 9 KB a 730 KB): paradas y horas de cada tren. Se cargan al abrir la ficha de un tren y solo el núcleo que corresponde.
+
+Los trenes se indexan por número (y línea en Cercanías), que es lo que publican las fuentes en vivo, por lo que los archivos siguen siendo útiles después del día de generación. Las paradas y horas son las programadas ese día o, si el tren no circula ese día, las de su calendario más frecuente; pueden variar otros días y la ficha lo indica. Para regenerarlos, descarga y descomprime los dos GTFS y ejecuta:
+
+```bash
+python3 tools/build_timetable.py carpeta_ld carpeta_cercanias data/timetable
+```
 
 ### FGC
 
@@ -57,7 +81,7 @@ python3 tools/build_postal_codes.py ES.txt > data/postal-codes.json
 
 ## Cloudflare Worker y CORS
 
-El navegador consulta FGC directamente porque su API permite peticiones de otros orígenes. Para Renfe usa `https://spain-rail-live-api.tevezabella.workers.dev`, que admite `GET` y `OPTIONS` en `/` y `/cercanias`. El Worker comprueba el origen, limita la espera a 10 segundos para larga distancia y 20 segundos para Cercanías, valida la estructura GTFS básica y devuelve el JSON con la cabecera CORS correspondiente.
+El navegador consulta FGC directamente porque su API permite peticiones de otros orígenes. Para Renfe usa `https://spain-rail-live-api.tevezabella.workers.dev`, que admite `GET` y `OPTIONS` en `/` y `/cercanias` (posiciones) y en `/retrasos` y `/cercanias/retrasos` (retrasos). El Worker comprueba el origen, limita la espera a 10 segundos para larga distancia y 20 segundos para Cercanías, valida la estructura GTFS básica y devuelve el JSON con la cabecera CORS correspondiente.
 
 Mantiene una caché compartida por ruta. Conserva las respuestas válidas durante 15 segundos para larga distancia y 20 segundos para Cercanías. Esta caché evita que cada visitante genere una petición independiente a Renfe en cada actualización.
 
@@ -69,14 +93,16 @@ Para consultar Renfe desde local, el origen exacto debe estar permitido en el Wo
 
 ## Desfase temporal
 
-El 1 de diciembre de 2026 se observó que el timestamp de larga distancia avanzaba cada 15 segundos y quedaba aproximadamente 3.600 segundos por detrás de la recepción. Ese día, el tren 14016 fue observado cerca de Vinaròs a la hora prevista, aunque la marca de tiempo indicaba una hora anterior. La fuente de Cercanías se mantenía a unos 30 segundos de la recepción.
+El 1 de diciembre de 2026 se observó que el timestamp de larga distancia avanzaba cada 15 segundos y quedaba aproximadamente 3.600 segundos por detrás de la recepción. Ese día, el tren 14016 fue observado cerca de Alcalà de Xivert a la hora prevista por su horario, aunque la marca de tiempo indicaba una hora anterior. La fuente de Cercanías se mantenía a unos 30 segundos de la recepción.
 
 La aplicación aplica a larga distancia el desfase de Madrid vigente en el instante publicado mediante `timestampFix: 'madrid-offset'`. La interfaz identifica la hora corregida y muestra también el valor original. La hipótesis de dos horas en verano sigue pendiente de verificación. La frescura se evalúa por la llegada de respuestas y por los cambios de cada fuente.
 
 ## Limitaciones y posibles mejoras
 
 - La cobertura se limita a las fuentes abiertas de Renfe y FGC. Los horarios de otros operadores no se usan para estimar posiciones.
-- Los identificadores de parada de Renfe y los códigos de estación de FGC se muestran tal como se publican. Se podrían cruzar con catálogos oficiales.
+- Los códigos de estación de FGC se muestran tal como se publican. Se podrían cruzar con el GTFS estático de FGC.
+- Los horarios programados se generan para un día concreto y deben regenerarse cuando Renfe cambie sus horarios.
+- Un mismo número puede aparecer en ambas fuentes de Renfe con posiciones muy distintas. El 1 de diciembre de 2026, el 14016 de larga distancia estaba donde indicaba su horario y el vehículo 14016 de Cercanías (viaje `4034M30716C6`) no, así que el error estaba en la fuente de Cercanías. Ambos se muestran porque están a más de 1 km.
 - FGC carece de hora publicada. La posición que se ve durante una transición puede estar entre dos coordenadas recibidas.
 - Las teselas de OpenStreetMap conservan su estilo claro en el modo oscuro.
 - La corrección de larga distancia solo se ha verificado en invierno. Se puede comunicar el desfase al proveedor y retirar la corrección cuando se resuelva en origen.
