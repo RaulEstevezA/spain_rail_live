@@ -57,7 +57,9 @@ Los horarios proceden de los GTFS estáticos de Renfe para [alta velocidad, larg
 - `index.json` (unos 50 KB): nombres de estación, servicio de cada tren de larga distancia y núcleos disponibles. Se carga con el mapa.
 - `long-distance.json` (unos 260 KB) y un `cercanias-NN.json` por núcleo (de 9 KB a 730 KB): paradas y horas de cada tren. Se cargan al abrir un tren y solo el núcleo que corresponde.
 
-Los trenes se indexan por número (y línea en Cercanías), que es lo que publican las fuentes en vivo, por lo que los archivos siguen siendo útiles después del día de generación. Las paradas y horas son las programadas ese día o, si el tren no circula ese día, las de su calendario más frecuente; pueden variar otros días y el panel lo indica. Para regenerarlos, descarga y descomprime los dos GTFS y ejecuta:
+Los trenes se indexan por número (y línea en Cercanías), que es lo que publican las fuentes en vivo, por lo que los archivos siguen siendo útiles después del día de generación. Las paradas y horas son las programadas ese día o, si el tren no circula ese día, las de su calendario más frecuente; pueden variar otros días y el panel lo indica.
+
+El workflow `update-timetables.yml` los regenera cada miércoles a las 03:30 UTC, y también puede lanzarse a mano desde la pestaña Actions. Solo hace commit cuando cambia algún tren, no la fecha de generación sola, y después lanza el despliegue de la demo. Si los archivos generados son mucho más pequeños de lo habitual, por ejemplo por una descarga incompleta, falla sin tocar los horarios publicados. Para regenerarlos a mano, descarga y descomprime los dos GTFS y ejecuta:
 
 ```bash
 python3 tools/build_timetable.py carpeta_ld carpeta_cercanias data/timetable
@@ -101,7 +103,7 @@ La aplicación aplica a larga distancia el desfase de Madrid vigente en el insta
 
 - La cobertura se limita a las fuentes abiertas de Renfe y FGC. Los horarios de otros operadores no se usan para estimar posiciones.
 - Los códigos de estación de FGC se muestran tal como se publican. Se podrían cruzar con el GTFS estático de FGC.
-- Los horarios programados se generan para un día concreto y deben regenerarse cuando Renfe cambie sus horarios.
+- Los horarios programados se generan para un día concreto y se regeneran cada semana. Un cambio de horarios de Renfe puede tardar hasta siete días en reflejarse.
 - Un mismo número puede aparecer en ambas fuentes de Renfe con posiciones muy distintas. El 1 de diciembre de 2026, el 14016 de larga distancia estaba donde indicaba su horario y el vehículo 14016 de Cercanías (viaje `4034M30716C6`) no, así que el error estaba en la fuente de Cercanías. Ambos se muestran porque están a más de 1 km.
 - FGC carece de hora publicada. La posición que se ve durante una transición puede estar entre dos coordenadas recibidas.
 - Las teselas de OpenStreetMap conservan su estilo claro en el modo oscuro.
