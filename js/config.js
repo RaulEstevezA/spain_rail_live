@@ -20,6 +20,9 @@ export const UPDATE = Object.freeze({
  * the delay is shown as severe. Larger values are shown as published: a four-hour delay
  * can be real, so nothing is discarded except what cannot be a delay at all.
  */
+/** Address shown at the end of the side panel for errors and suggestions. */
+export const CONTACT_EMAIL = 'contact.raulesteveza@gmail.com';
+
 export const DELAY = Object.freeze({ minor: 180, major: 900, maxPlausible: 86400 });
 
 /*
