@@ -4,7 +4,26 @@
  */
 
 import { english, translate } from './map-language.js';
-import { MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+import { DELAY, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+
+/** 'minor' or 'major' for delays worth flagging on the map, otherwise null. */
+export function delayBand(delay) {
+  if (delay === null || delay < DELAY.minor) return null;
+  return delay < DELAY.major ? 'minor' : 'major';
+}
+
+/** Text for a published delay, e.g. "5 min de retraso"; null when there is none. */
+export function describeDelay(train) {
+  if (train.canceled) return translate('Viaje cancelado');
+  if (train.delay === null) return null;
+  const minutes = Math.round(Math.abs(train.delay) / 60);
+  if (train.delay >= DELAY.minor) return minutes + translate(' min de retraso');
+  if (train.delay <= -DELAY.minor) return minutes + translate(' min de adelanto');
+  return translate('En hora');
+}
+
+// Short marker badge such as "+5": shown only for delays in a flagged band.
+const delayBadge = (train) => delayBand(train.delay) && '+' + Math.round(train.delay / 60);
 
 /**
  * Creates the interactive map and adds the configured base layer.
@@ -138,13 +157,21 @@ export function createTrainLayer(map, formatTimestamp) {
   // Closing a popup lets its train rejoin a group; deferred so removals finish first.
   map.on('popupclose', () => queueMicrotask(groupMarkers));
 
-  function icon(status) {
+  // Changes whenever the marker must be redrawn: status or delay badge.
+  const iconSignature = (train) => train.status + '|' + (delayBadge(train) || '');
+
+  function icon(train) {
+    const { status } = train;
+    const badge = delayBadge(train);
     return L.divIcon({
       className: 'train-marker ' + status,
       html: '<span class="train-marker__symbol" aria-hidden="true">' +
         '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor">' +
         '<rect x="3" y="1" width="10" height="12" rx="3"/><path d="M3 7h10M6 10h1m2 0h1m-4 3-2 2m6-2 2 2"/>' +
-        '</svg>' + STATUS_SYMBOLS[status] + '</span>',
+        '</svg>' + STATUS_SYMBOLS[status] + '</span>' +
+        // The badge is built from a number, never from feed text.
+        (badge ? '<span class="delay-badge delay-badge--' + delayBand(train.delay) +
+          '" aria-hidden="true">' + badge + '</span>' : ''),
       iconSize: [36, 30],
     });
   }
@@ -155,6 +182,8 @@ export function createTrainLayer(map, formatTimestamp) {
     for (const [label, value] of [
       ['Operador', SOURCES[train.source].operator],
       ['Estado', STATUS[train.status]],
+      // Only sources that publish delays get the row, so FGC trains do not show it empty.
+      ...(SOURCES[train.source].delaysUrl ? [['Retraso', describeDelay(train)]] : []),
       ...train.details,
       ['Latitud', train.latitude], ['Longitud', train.longitude],
       ['Hora indicada por la fuente', train.timestamp ? formatTimestamp(train.timestamp) : null],
@@ -212,19 +241,19 @@ export function createTrainLayer(map, formatTimestamp) {
     for (const train of trains) {
       let entry = markers.get(train.key);
       if (!entry) {
-        entry = { key: train.key, marker: L.marker([train.latitude, train.longitude], { icon: icon(train.status) }) };
+        entry = { key: train.key, marker: L.marker([train.latitude, train.longitude], { icon: icon(train) }) };
         const created = entry;
         entry.marker.bindPopup(() => popup(created.train));
         markers.set(train.key, entry);
       } else {
-        if (entry.train.status !== train.status) entry.marker.setIcon(icon(train.status));
+        if (iconSignature(entry.train) !== iconSignature(train)) entry.marker.setIcon(icon(train));
         if (entry.train.latitude !== train.latitude || entry.train.longitude !== train.longitude) {
           // Each source moves over most of its own update interval.
           move(entry, [train.latitude, train.longitude], SOURCES[train.source].interval * UPDATE.motionShare);
         }
       }
       entry.train = train;
-      entry.label = train.title + ' · ' + translate(STATUS[train.status]);
+      entry.label = [train.title, translate(STATUS[train.status]), describeDelay(train)].filter(Boolean).join(' · ');
       if (entry.marker.isPopupOpen()) entry.marker.getPopup().update();
     }
     groupMarkers();
