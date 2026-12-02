@@ -559,6 +559,8 @@ button:disabled { color: var(--muted); }
 }
 .train-panel__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-12); }
 .train-panel__header h2 { overflow-wrap: anywhere; }
+/* Long titles must not squeeze the close button below its label width. */
+.train-panel__header button { flex-shrink: 0; }
 .train-panel__header h2:focus { outline: none; }
 .train-panel__details { margin: var(--space-12) 0 0; font-size: 0.875rem; }
 .train-panel__details dt { font-weight: 600; }
