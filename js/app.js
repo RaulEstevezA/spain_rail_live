@@ -60,6 +60,40 @@ function startApplication() {
   let mergedCount = 0;
 
   /*
+   * When each train's published position last changed, by train key. `moved` is false
+   * until a change has been seen, so the time is then only a lower bound.
+   */
+  const sightings = new Map();
+
+  function recordSightings(source, trains, time) {
+    const current = new Set();
+    for (const train of trains) {
+      current.add(train.key);
+      const seen = sightings.get(train.key);
+      if (!seen || seen.latitude !== train.latitude || seen.longitude !== train.longitude) {
+        sightings.set(train.key, { latitude: train.latitude, longitude: train.longitude, since: time, moved: !!seen });
+      }
+    }
+    for (const key of sightings.keys()) {
+      if (key.startsWith(source.id + ':') && !current.has(key)) sightings.delete(key);
+    }
+  }
+
+  /*
+   * Adds `still` ({ for, exact, flagged }) to trains whose position has not changed for
+   * `stillAfter`. Nothing is claimed while the whole source looks stale: the source panel
+   * already warns about that, and every train would otherwise be flagged.
+   */
+  function withStillness(train, now) {
+    const seen = sightings.get(train.key);
+    const source = sources.get(train.source);
+    if (!seen || !source || now - source.changedAt > SOURCES[train.source].staleAfter) return train;
+    const elapsed = now - seen.since;
+    if (elapsed < UPDATE.stillAfter) return train;
+    return { ...train, still: { for: elapsed, exact: seen.moved, flagged: train.status !== 'STOPPED_AT' } };
+  }
+
+  /*
    * Combines every enabled source. A long-distance train with the same number as a
    * Cercanías train less than `crossFeedMergeDistance` away is the same train published
    * twice: the Cercanías entry (line and own timestamp) is kept and gains the long-distance
@@ -92,9 +126,10 @@ function startApplication() {
       }
     }
     mergedCount = merged.size;
+    const now = Date.now();
     return [...sources.values()].flatMap((source) => source.snapshot.trains
       .filter((train) => !hidden.has(train.key))
-      .map((train) => merged.get(train.key) ?? train));
+      .map((train) => withStillness(merged.get(train.key) ?? train, now)));
   }
 
   const anyReceived = () => [...sources.values()].some((source) => source.receivedAt);
@@ -197,6 +232,7 @@ function startApplication() {
     }
     source.snapshot = data;
     source.receivedAt = time;
+    recordSightings(source, data.trains, time);
     const { fields } = source;
     setText(fields.total, data.trains.length);
     fields['delay-row'].hidden = !SOURCES[source.id].delaysUrl;
@@ -246,6 +282,7 @@ function startApplication() {
     source.poller.stop();
     source.panel.remove();
     sources.delete(id);
+    for (const key of sightings.keys()) if (key.startsWith(id + ':')) sightings.delete(key);
   }
 
   // Applies a new selection: stops removed sources and starts added ones, nothing else.
