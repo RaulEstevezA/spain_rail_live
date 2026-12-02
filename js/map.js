@@ -5,6 +5,7 @@
 
 import { english, translate } from './map-language.js';
 import { DELAY, MAP_CONFIG, SOURCES, STATUS, STATUS_SYMBOLS, UPDATE } from './config.js';
+import { formatMinutes, scheduleOf, stationName, timetableDate } from './timetable.js';
 
 /** 'minor' or 'major' for delays worth flagging on the map, otherwise null. */
 export function delayBand(delay) {
@@ -184,15 +185,25 @@ export function createTrainLayer(map, formatTimestamp) {
     });
   }
 
+  // Station codes from Renfe become names when the timetable index knows them.
+  function stationLabel(train, stopId) {
+    const name = train.source !== 'fgc' && stationName(stopId);
+    return name ? name + ' (' + stopId + ')' : stopId;
+  }
+
   // Common fields first, then the ones only this train's source publishes.
-  function popup(train) {
+  function popup(entry) {
+    const { train } = entry;
+    const content = document.createElement('div');
     const details = document.createElement('dl');
     for (const [label, value] of [
       ['Operador', SOURCES[train.source].operator],
+      ...(train.product ? [['Servicio', train.product]] : []),
       ['Estado', STATUS[train.status]],
       // Only sources that publish delays get the row, so FGC trains do not show it empty.
       ...(SOURCES[train.source].delaysUrl ? [['Retraso', describeDelay(train)]] : []),
-      ...train.details,
+      ...train.details.map(([name, text]) => name === 'Estación de referencia (ID)'
+        ? ['Estación de referencia', stationLabel(train, text)] : [name, text]),
       ...(train.still ? [['Posición publicada', describeStillness(train)]] : []),
       ['Latitud', train.latitude], ['Longitud', train.longitude],
       ['Hora indicada por la fuente', train.timestamp ? formatTimestamp(train.timestamp) : null],
@@ -204,7 +215,103 @@ export function createTrainLayer(map, formatTimestamp) {
         : label === 'Estado' || label === 'En hora' ? translate(value) : value;
       details.append(term, definition);
     }
-    return details;
+    content.append(details);
+    if (train.source !== 'fgc') content.append(scheduleSection(entry));
+    return content;
+  }
+
+  /*
+   * Scheduled stops, loaded on demand. Popups are rebuilt on every update, so loaded
+   * schedules and the open state of the stop list are kept per train.
+   */
+  const schedules = new Map();
+  const openStopLists = new Set();
+
+  function scheduleSection(entry) {
+    const { train } = entry;
+    const section = document.createElement('section');
+    section.className = 'schedule';
+    // A vehicle runs several trips a day, so the schedule is cached per trip.
+    const cacheKey = train.key + '|' + train.tripIds.join(',');
+    const cached = schedules.get(cacheKey);
+    if (cached === undefined) {
+      section.textContent = translate('Cargando horario…');
+      schedules.set(cacheKey, null);
+      scheduleOf(train).then((stops) => {
+        schedules.set(cacheKey, stops ?? false);
+      }).catch(() => {
+        schedules.set(cacheKey, 'error');
+      }).finally(() => {
+        if (markers.get(train.key) === entry && entry.marker.isPopupOpen()) entry.marker.getPopup().update();
+      });
+      return section;
+    }
+    if (cached === null) {
+      section.textContent = translate('Cargando horario…');
+      return section;
+    }
+    if (cached === 'error') {
+      // Shown once; the next update of the popup tries to load it again.
+      schedules.delete(cacheKey);
+      section.textContent = translate('No se pudo cargar el horario.');
+      return section;
+    }
+    if (cached === false) {
+      section.textContent = translate('Este tren no figura en el horario programado.');
+      return section;
+    }
+    const stops = cached;
+    const route = document.createElement('p');
+    route.textContent = translate('Recorrido: ') + (stops[0].name ?? stops[0].id) + ' → ' +
+      (stops.at(-1).name ?? stops.at(-1).id);
+    section.append(route);
+
+    // The live stop is where the train is stopped or the next one it is heading to.
+    const current = stops.findIndex((stop) => stop.id === train.stopId);
+    const late = train.delay !== null && Math.abs(train.delay) >= 60 ? train.delay / 60 : 0;
+    if (current >= 0) {
+      const stop = stops[current];
+      const scheduled = current === 0 ? stop.departure : stop.arrival;
+      const next = document.createElement('p');
+      next.textContent = (train.status === 'STOPPED_AT' ? translate('En ') : translate('Próxima parada: ')) +
+        (stop.name ?? stop.id) + ' · ' + translate('prevista ') + formatMinutes(scheduled) +
+        (late ? ' · ' + translate('estimada ') + formatMinutes(scheduled + late) : '');
+      section.append(next);
+    }
+
+    const list = document.createElement('details');
+    list.open = openStopLists.has(train.key);
+    list.addEventListener('toggle', () => {
+      if (list.open) openStopLists.add(train.key);
+      else openStopLists.delete(train.key);
+    });
+    const summary = document.createElement('summary');
+    summary.textContent = translate('Paradas programadas') + ' (' + stops.length + ')';
+    const items = document.createElement('ol');
+    items.className = 'schedule__stops';
+    stops.forEach((stop, position) => {
+      const item = document.createElement('li');
+      if (current >= 0 && position < current) item.className = 'schedule__stop--passed';
+      if (position === current) {
+        item.className = 'schedule__stop--current';
+        item.setAttribute('aria-current', 'location');
+      }
+      const time = document.createElement('time');
+      time.textContent = formatMinutes(position === 0 ? stop.departure : stop.arrival);
+      item.append(time, ' ', stop.name ?? stop.id);
+      items.append(item);
+    });
+    list.append(summary, items);
+    section.append(list);
+
+    const date = timetableDate();
+    const note = document.createElement('p');
+    note.className = 'schedule__note';
+    note.textContent = translate('Horario programado por Renfe') +
+      (date ? translate(' para el ') + date.slice(6) + '/' + date.slice(4, 6) + '/' + date.slice(0, 4) : '') +
+      translate('. Puede variar otros días.');
+    section.append(note);
+    return section;
   }
 
   // One shared animation frame drives every transition between received positions.
@@ -252,7 +359,7 @@ export function createTrainLayer(map, formatTimestamp) {
       if (!entry) {
         entry = { key: train.key, marker: L.marker([train.latitude, train.longitude], { icon: icon(train) }) };
         const created = entry;
-        entry.marker.bindPopup(() => popup(created.train));
+        entry.marker.bindPopup(() => popup(created));
         markers.set(train.key, entry);
       } else {
         if (iconSignature(entry.train) !== iconSignature(train)) entry.marker.setIcon(icon(train));
