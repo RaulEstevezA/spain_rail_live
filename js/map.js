@@ -494,5 +494,8 @@ export function createTrainLayer(map, formatTimestamp, panel) {
     moveView(map, entry.marker.getLatLng(), Math.max(map.getZoom(), MAP_CONFIG.clusterMaxZoom));
   }
 
-  return { render, focus };
+  /** The train open in the side panel, for problem reports; null when the panel is closed. */
+  const selectedTrain = () => selected && { key: selected.key, title: heading(selected.train) };
+
+  return { render, focus, selected: selectedTrain };
 }
