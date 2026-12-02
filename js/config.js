@@ -9,6 +9,9 @@ export const UPDATE = Object.freeze({
   motionShare: 0.8, maxAnimatedDistance: 5000,
   // Some regional trains appear in both Renfe feeds; same number this close means same train.
   crossFeedMergeDistance: 1000,
+  // A train whose published position has not changed for this long is flagged; trains
+  // stopped at a station are only described, since long stops are normal there.
+  stillAfter: 300000,
 });
 
 /*
