@@ -531,6 +531,9 @@ button:disabled { color: var(--muted); }
 .delay-badge--minor { background: #fbbf24; color: #1f2328; }
 .delay-badge--major { background: #c62828; color: white; }
 .delay-badge--inline { position: static; display: inline-block; font-weight: 700; }
+/* Position unchanged for minutes while not stopped at a station: possibly frozen data. */
+.train-marker--still { border-style: dashed; opacity: 0.6; }
+.status-symbol--still { border: 2px dashed currentColor; background: #444c56; opacity: 0.6; }
 .leaflet-popup-content dd { margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .leaflet-popup-content dt { font-weight: 700; }
 
