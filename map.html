@@ -47,6 +47,14 @@
 
     <main class="workspace">
       <aside class="monitor" aria-label="Monitorización ferroviaria" data-en-label="Railway monitoring">
+        <!-- Filled with every detail of the train last opened on the map. -->
+        <section class="train-panel" id="train-panel" aria-labelledby="train-panel-title" hidden>
+          <div class="train-panel__header">
+            <h2 id="train-panel-title" data-field="title" tabindex="-1"></h2>
+            <button type="button" data-field="close" data-en="Close">Cerrar</button>
+          </div>
+          <div data-field="body"></div>
+        </section>
         <fieldset>
           <legend data-en="Search and filter">Buscar y filtrar</legend>
           <label for="query" data-en="Train, trip or line">Tren, viaje o línea</label>
