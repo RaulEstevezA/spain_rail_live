@@ -54,6 +54,17 @@
           <p class="field-hint" id="query-hint" data-en="Press Enter to locate a single match.">Pulsa Intro para localizar una coincidencia única.</p>
           <label for="status-filter" data-en="Status">Estado</label>
           <select id="status-filter"><option value="" data-en="All statuses">Todos los estados</option></select>
+          <label for="service-filter" data-en="Service or line">Servicio o línea</label>
+          <select id="service-filter"><option value="" data-en="All services">Todos los servicios</option></select>
+          <label for="delay-filter" data-en="Delay">Retraso</label>
+          <select id="delay-filter">
+            <option value="" data-en="Any delay">Cualquier retraso</option>
+            <option value="ontime" data-en="On time (under 3 min)">En hora (menos de 3 min)</option>
+            <option value="late" data-en="3 min or more">3 min o más</option>
+            <option value="major" data-en="15 min or more">15 min o más</option>
+            <option value="unknown" data-en="No published delay">Sin retraso publicado</option>
+            <option value="still" data-en="Position unchanged">Posición sin cambios</option>
+          </select>
           <button id="clear" type="button" data-en="Clear filters">Limpiar filtros</button>
           <label for="results" data-en="Train to locate">Tren para localizar</label>
           <select id="results"><option value="" data-en="Select a train">Selecciona un tren</option></select>
