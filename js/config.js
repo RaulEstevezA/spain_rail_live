@@ -12,6 +12,14 @@ export const UPDATE = Object.freeze({
 });
 
 /*
+ * Delay bands in seconds, as published by Renfe's trip updates. Under `minor` counts as on
+ * time (Renfe measures Cercanías punctuality with a three-minute margin); from `major` on
+ * the delay is shown as severe. Larger values are shown as published: a four-hour delay
+ * can be real, so nothing is discarded except what cannot be a delay at all.
+ */
+export const DELAY = Object.freeze({ minor: 180, major: 900, maxPlausible: 86400 });
+
+/*
  * Data sources. Each enabled source is polled independently; a disabled source makes no
  * requests at all. `staleAfter` is how long its data may stay unchanged before a warning.
  */
@@ -24,6 +32,8 @@ export const SOURCES = Object.freeze({
     operator: 'Renfe',
     // Cloudflare Worker proxy: the Renfe feed sends no CORS headers.
     url: 'https://spain-rail-live-api.tevezabella.workers.dev',
+    // Optional delays (GTFS-Realtime trip updates); positions are still shown without them.
+    delaysUrl: 'https://spain-rail-live-api.tevezabella.workers.dev/retrasos',
     // This feed's timestamp runs behind by Madrid's UTC offset (positions themselves are
     // current), so the offset in force at that moment is added back. See README.
     timestampFix: 'madrid-offset',
@@ -39,6 +49,7 @@ export const SOURCES = Object.freeze({
     operator: 'Renfe',
     // Same Worker, separate route: this feed sends no CORS headers either.
     url: 'https://spain-rail-live-api.tevezabella.workers.dev/cercanias',
+    delaysUrl: 'https://spain-rail-live-api.tevezabella.workers.dev/cercanias/retrasos',
     // Renfe republishes this feed about every 20 seconds and the Worker caches it as long.
     interval: 20000,
     staleAfter: 80000,
