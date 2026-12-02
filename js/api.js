@@ -215,6 +215,7 @@ export function normalizeFgc(payload) {
     }).filter(Boolean);
     trains.set(key, {
       key, source: 'fgc', trainId: unit, latitude, longitude, tripIds: [],
+      lines: line ? [line] : [],
       // FGC only says whether a train is on time ("En hora" below), not by how much.
       delay: null, canceled: false,
       status: stoppedAt ? 'STOPPED_AT' : 'IN_TRANSIT_TO',
