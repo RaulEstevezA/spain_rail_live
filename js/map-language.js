@@ -81,7 +81,14 @@ const messages = new Map(Object.entries({
   "La respuesta de FGC no tiene la estructura esperada.": "The FGC response does not use the expected format.",
   "No se pudo conectar con la API.": "Could not connect to the API.",
   "La API devolvió un JSON inválido.": "The API returned invalid JSON.",
-  "La API tardó demasiado en responder.": "The API took too long to respond."
+  "La API tardó demasiado en responder.": "The API took too long to respond.",
+  "Retraso": "Delay",
+  "Viaje cancelado": "Trip cancelled",
+  " min de retraso": " min late",
+  " min de adelanto": " min early",
+  "No disponibles": "Unavailable",
+  " trenes": " trains",
+  "La respuesta de retrasos no tiene la estructura GTFS esperada.": "The delays response does not use the expected GTFS format."
 }));
 
 let stored;
