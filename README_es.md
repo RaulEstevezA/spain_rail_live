@@ -8,9 +8,9 @@ La aplicación presenta las posiciones publicadas y conserva los identificadores
 
 - Selecciona operadores desde el menú o el mapa. Solo se consultan las fuentes seleccionadas y la selección se guarda en el navegador.
 - Busca por tren, viaje, línea, servicio (por ejemplo AVE o Intercity) o núcleo de Cercanías, y filtra por estado, por servicio o línea y por retraso. Pulsa Intro para localizar una coincidencia única. También puedes centrar el mapa en un código postal español.
-- Los marcadores distinguen el estado mediante color y símbolo. Por debajo del nivel de zoom 10, los trenes cercanos se agrupan. La ficha de cada tren muestra los campos disponibles en su fuente.
-- En los trenes de Renfe, el marcador lleva una etiqueta con los minutos de retraso publicados por Renfe a partir de 3 minutos (amarilla) y de 15 minutos (roja). La ficha indica el retraso, el adelanto o la cancelación.
-- La ficha de los trenes de Renfe muestra el servicio, el nombre de la estación, el recorrido, la próxima parada con su hora prevista y estimada, y la lista de paradas programadas.
+- Los marcadores distinguen el estado mediante color y símbolo. Por debajo del nivel de zoom 10, los trenes cercanos se agrupan. Al tocar un tren se abre una ventana breve con su número, el retraso, el recorrido y la próxima parada. La información completa (todos los campos de su fuente) aparece en el panel lateral; en móvil, el botón «Ver todos los detalles» lleva hasta ella.
+- En los trenes de Renfe, el marcador lleva una etiqueta con los minutos de retraso publicados por Renfe a partir de 3 minutos (amarilla) y de 15 minutos (roja). La ventana y el panel indican el retraso, el adelanto o la cancelación.
+- En los trenes de Renfe, la ventana muestra el recorrido y la próxima parada con su hora prevista y estimada; el panel lateral añade el servicio, el nombre de la estación y la lista de paradas programadas.
 - Un tren cuya posición publicada no cambia durante 5 minutos o más sin estar detenido en una estación se muestra atenuado y con borde discontinuo, porque su posición podría estar desactualizada.
 - Cada fuente tiene su propio intervalo de consulta. El mapa muestra el estado de conexión, la recepción más reciente, la hora publicada cuando existe, el desfase y la siguiente consulta. Hay actualización manual, cancelación, reintentos progresivos y soporte para `Retry-After`. Las consultas se pausan en segundo plano o sin conexión.
 - Los marcadores se reutilizan y se muestran cerca del área visible. El desplazamiento visual interpola entre posiciones recibidas y respeta `prefers-reduced-motion`.
@@ -26,7 +26,7 @@ La aplicación presenta las posiciones publicadas y conserva los identificadores
 | `js/api.js` | Validación de respuestas y normalización de viajes |
 | `js/polling.js` | Consultas por fuente, reintentos y suspensión |
 | `js/sources.js` | Preferencias de operadores y casillas compartidas |
-| `js/map.js` | Marcadores, agrupaciones, fichas y transiciones |
+| `js/map.js` | Marcadores, agrupaciones, ventanas, panel del tren y transiciones |
 | `js/map-language.js`, `js/theme.js` | Traducción y tema del mapa |
 | `js/postal.js`, `data/postal-codes.json` | Búsqueda local de códigos postales |
 | `js/timetable.js`, `data/timetable/` | Horarios programados y nombres de estación de Renfe, cargados bajo demanda |
@@ -42,7 +42,7 @@ Las fuentes convergen en un formato común de tren. Los marcadores se indexan po
 
 La [fuente GTFS-Realtime de alta velocidad, larga y media distancia](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) se consulta cada 15 segundos. Publica el identificador de vehículo y viaje, coordenadas, estado y, a veces, el identificador de parada. Se agrupan las variantes de viaje del mismo vehículo y se descartan las entradas sin identificador o con coordenadas inválidas, incluido `(0, 0)`. La fuente carece de nombres de estación, destinos, velocidades y retrasos; los retrasos y los horarios proceden de las fuentes descritas más abajo.
 
-La [fuente de Cercanías y Rodalies](https://data.renfe.com/dataset/ubicacion-vehiculos) se consulta cada 20 segundos. La etiqueta del vehículo puede incluir la línea y el andén, y cada posición tiene su propio timestamp. Cuando un tren aparece en varias líneas, se muestran todas en la ficha. Si ambas fuentes de Renfe publican el mismo número a menos de 1 km, se conserva la entrada de Cercanías y se añade el viaje de larga distancia. Si se desactiva Cercanías, vuelve a mostrarse la entrada de larga distancia.
+La [fuente de Cercanías y Rodalies](https://data.renfe.com/dataset/ubicacion-vehiculos) se consulta cada 20 segundos. La etiqueta del vehículo puede incluir la línea y el andén, y cada posición tiene su propio timestamp. Cuando un tren aparece en varias líneas, se muestran todas en el panel del tren. Si ambas fuentes de Renfe publican el mismo número a menos de 1 km, se conserva la entrada de Cercanías y se añade el viaje de larga distancia. Si se desactiva Cercanías, vuelve a mostrarse la entrada de larga distancia.
 
 ### Retrasos de Renfe
 
@@ -55,9 +55,9 @@ Se usa el retraso del viaje y, si falta, el de la primera parada actualizada. Lo
 Los horarios proceden de los GTFS estáticos de Renfe para [alta velocidad, larga y media distancia](https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip) y para [Cercanías y Rodalies](https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip). `tools/build_timetable.py` los convierte en archivos JSON compactos en `data/timetable/`:
 
 - `index.json` (unos 50 KB): nombres de estación, servicio de cada tren de larga distancia y núcleos disponibles. Se carga con el mapa.
-- `long-distance.json` (unos 260 KB) y un `cercanias-NN.json` por núcleo (de 9 KB a 730 KB): paradas y horas de cada tren. Se cargan al abrir la ficha de un tren y solo el núcleo que corresponde.
+- `long-distance.json` (unos 260 KB) y un `cercanias-NN.json` por núcleo (de 9 KB a 730 KB): paradas y horas de cada tren. Se cargan al abrir un tren y solo el núcleo que corresponde.
 
-Los trenes se indexan por número (y línea en Cercanías), que es lo que publican las fuentes en vivo, por lo que los archivos siguen siendo útiles después del día de generación. Las paradas y horas son las programadas ese día o, si el tren no circula ese día, las de su calendario más frecuente; pueden variar otros días y la ficha lo indica. Para regenerarlos, descarga y descomprime los dos GTFS y ejecuta:
+Los trenes se indexan por número (y línea en Cercanías), que es lo que publican las fuentes en vivo, por lo que los archivos siguen siendo útiles después del día de generación. Las paradas y horas son las programadas ese día o, si el tren no circula ese día, las de su calendario más frecuente; pueden variar otros días y el panel lo indica. Para regenerarlos, descarga y descomprime los dos GTFS y ejecuta:
 
 ```bash
 python3 tools/build_timetable.py carpeta_ld carpeta_cercanias data/timetable
