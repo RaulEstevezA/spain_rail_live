@@ -13,7 +13,7 @@ An interactive map of train positions published as open data by Renfe and Ferroc
 
 ## What is this repository?
 
-This repository contains the Spain Rail Live web app. Select operators, search by train, trip or line, and centre the map on a Spanish postcode. Spain Rail Live is an independent demo. Use official sources to plan journeys.
+This repository contains the Spain Rail Live web app. Select operators, search by train, trip, line or service, filter by delay, see the delay Renfe publishes and each train's scheduled stops, and centre the map on a Spanish postcode. Spain Rail Live is an independent demo. Use official sources to plan journeys.
 
 ## Developer
 
