@@ -50,6 +50,8 @@ jobs:
           test -s js/app.js
           test -s js/map-language.js
           python3 -m json.tool data/postal-codes.json > /dev/null
+          test -s data/timetable/index.json
+          for file in data/timetable/*.json; do python3 -m json.tool "$file" > /dev/null; done
           for page in index.html map.html; do
             count="$(grep -oF 'static.cloudflareinsights.com/beacon.min.js' "$page" | wc -l)"
             if [[ "$count" != 1 ]]; then
