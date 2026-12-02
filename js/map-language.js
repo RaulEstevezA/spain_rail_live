@@ -98,8 +98,9 @@ const messages = new Map(Object.entries({
   "Cargando horario…": "Loading timetable…",
   "Este tren no figura en el horario programado.": "This train is not in the scheduled timetable.",
   "Recorrido: ": "Route: ",
-  "En ": "At ",
-  "Próxima parada: ": "Next stop: ",
+  "Recorrido": "Route",
+  "Próxima parada": "Next stop",
+  "Detenido en": "Stopped at",
   "prevista ": "scheduled ",
   "estimada ": "estimated ",
   "Paradas programadas": "Scheduled stops",
@@ -109,7 +110,11 @@ const messages = new Map(Object.entries({
   "Sin clasificar": "Unclassified",
   "Otro núcleo": "Other area",
   "Todos los servicios": "All services",
-  "No se pudo cargar el horario.": "Could not load the timetable."
+  "No se pudo cargar el horario.": "Could not load the timetable.",
+  "Sin retraso publicado": "No published delay",
+  "Ver todos los detalles": "See all details",
+  "Ver en el mapa": "Show on map",
+  "Este tren no se muestra ahora en el mapa: puede estar oculto por los filtros o haber dejado de publicarse.": "This train is not shown on the map right now: it may be hidden by the filters or no longer published."
 }));
 
 let stored;
