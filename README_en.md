@@ -15,10 +15,10 @@ Only sources that publish real positions are included. Operators that publish ti
 - Operator selection in the menu and in the map panel. Unselected operators are never requested, which also saves API calls. The choice is stored in `localStorage`.
 - One marker per physical train, with status colour **and** symbol (`→` in transit, `■` stopped, `↓` approaching, `?` unknown) and a visible legend.
 - Grouping of crowded markers below zoom level 10; selecting a group zooms into it.
-- Popup per train with the operator, status, coordinates and every field its source publishes (see [Data sources](#data-sources)). Missing fields are shown as unavailable.
+- Tapping a train opens a short popup with its number, delay, route and next stop. The full details (operator, status, coordinates and every field its source publishes, see [Data sources](#data-sources)) appear in the side panel; on phones, the "See all details" button scrolls to it. Missing fields are shown as unavailable.
 - Search by train ID, trip ID, line, service (for example AVE or Intercity) or Cercanías area, and filter by status, service or line, and delay.
-- Renfe markers carry a badge with the delay published by Renfe from 3 minutes (yellow) and from 15 minutes (red). The popup shows the delay, how early the train runs, or whether its trip is cancelled.
-- Renfe popups show the service, station names, the route, the next stop with its scheduled and estimated time, and the list of scheduled stops.
+- Renfe markers carry a badge with the delay published by Renfe from 3 minutes (yellow) and from 15 minutes (red). The popup and the side panel show the delay, how early the train runs, or whether its trip is cancelled.
+- For Renfe trains, the popup shows the route and the next stop with its scheduled and estimated time; the side panel adds the service, station names and the list of scheduled stops.
 - A train whose published position has not changed for 5 minutes or more while not stopped at a station is dimmed with a dashed border, because its position may be out of date.
 - Jump to a Spanish postal code: the map centres on its approximate location without hiding trains or changing filters. The lookup uses a local file and queries no external service.
 - Only markers near the visible area are kept in the page, so hundreds of trains stay smooth to pan and zoom.
@@ -61,7 +61,7 @@ map.html ── app.js ── polling.js (Renfe LD)  ──▶  /               
 | `map-language.js` | Map interface translations and inherited language |
 | `postal.js` | Postal code validation and lookup in `data/postal-codes.json`, loaded on first use |
 | `timetable.js` | Renfe scheduled timetables and station names from `data/timetable/`, loaded on demand |
-| `map.js` | Leaflet map, marker reconciliation, grouping, transitions and popups |
+| `map.js` | Leaflet map, marker reconciliation, grouping, transitions, popups and the train panel |
 | `app.js` | Statistics, filters, search, freshness messages and controls |
 | `theme.js` | Light and dark theme (classic script so it applies before the first paint) |
 
@@ -105,16 +105,16 @@ Every normalizer produces the same train shape, so the map, filters and statisti
 
 The app reads Renfe's [vehicle positions feed for high-speed, long-distance and medium-distance services](https://data.renfe.com/es/dataset/posicion-vehiculos-av-ld-md) in [GTFS-Realtime JSON](https://gtfsrt.renfe.com/vehicle_positions_LD.json). Each entity provides a vehicle ID, trip ID, coordinates, a `currentStatus` and, sometimes, a stop ID. The feed has no station names, destinations, speeds or delays; delays and timetables come from the sources described below, and nothing is invented.
 
-The feed often lists the same vehicle several times with different trip variants (for example `0518312026-11-30`, `0518322026-11-30` and `0518332026-11-30`) at identical coordinates. The app merges them into one train and lists every trip ID in its popup. Entries without an identifier or with invalid coordinates, including `(0, 0)`, are discarded and counted.
+The feed often lists the same vehicle several times with different trip variants (for example `0518312026-11-30`, `0518322026-11-30` and `0518332026-11-30`) at identical coordinates. The app merges them into one train and lists every trip ID in its side panel. Entries without an identifier or with invalid coordinates, including `(0, 0)`, are discarded and counted.
 
 ### Renfe Cercanías and Rodalies
 
 The app reads Renfe's [Cercanías vehicle positions](https://data.renfe.com/dataset/ubicacion-vehiculos) (`vehicle_positions.json`, CC BY 4.0), which uses the same GTFS-Realtime structure and is republished about every 20 seconds. It is normalized with the same code as the long-distance feed, plus:
 
 - The line and, when present, the platform are read from the vehicle label as published, for example `C1-23574-PLATF.(6)` gives line `C1` and platform `6`.
-- Each position carries its own timestamp, which the popup shows.
+- Each position carries its own timestamp, which the side panel shows.
 - A train listed under two lines at the same position (for example C3 and C5) is merged and both lines are listed.
-- Some regional trains, such as Rodalies R11 or R14–R17 services, appear in both Renfe feeds. When the same train number is published in both less than 1 km apart, the map shows it once, keeping the Cercanías entry and adding the long-distance trip to its popup. With Cercanías disabled, the long-distance entry is shown again. Equal numbers further apart are both shown. On 1 December 2026, long-distance 14016 was near Alcalà de Xivert, where its timetable placed it, and a C6 vehicle 14016 (trip `4034M30716C6`) was near Castelló, 49 km away: the error was in the Cercanías feed.
+- Some regional trains, such as Rodalies R11 or R14–R17 services, appear in both Renfe feeds. When the same train number is published in both less than 1 km apart, the map shows it once, keeping the Cercanías entry and adding the long-distance trip to its details. With Cercanías disabled, the long-distance entry is shown again. Equal numbers further apart are both shown. On 1 December 2026, long-distance 14016 was near Alcalà de Xivert, where its timetable placed it, and a C6 vehicle 14016 (trip `4034M30716C6`) was near Castelló, 49 km away: the error was in the Cercanías feed.
 
 ### Renfe delays
 
@@ -127,9 +127,9 @@ The trip-level delay is used, or else the first stop update's delay. Delays over
 Timetables come from Renfe's static GTFS for [high-speed, long- and medium-distance](https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip) and [Cercanías and Rodalies](https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip) services. `tools/build_timetable.py` turns them into compact JSON files in `data/timetable/`:
 
 - `index.json` (about 50 KB): station names, the service of each long-distance train and the available Cercanías areas. Loaded with the map.
-- `long-distance.json` (about 260 KB) and one `cercanias-NN.json` per area (9 KB to 730 KB): each train's stops and times. Loaded when a train's popup opens, only for its area.
+- `long-distance.json` (about 260 KB) and one `cercanias-NN.json` per area (9 KB to 730 KB): each train's stops and times. Loaded when a train is opened, only for its area.
 
-Trains are keyed by number (and line for Cercanías), which is what the live feeds publish, so the files remain useful after the generation day. Stops and times are those scheduled on that day or, for a train that does not run then, on its most frequent calendar; they may differ on other days, and the popup says so. To regenerate them, download and unzip both GTFS files and run:
+Trains are keyed by number (and line for Cercanías), which is what the live feeds publish, so the files remain useful after the generation day. Stops and times are those scheduled on that day or, for a train that does not run then, on its most frequent calendar; they may differ on other days, and the side panel says so. To regenerate them, download and unzip both GTFS files and run:
 
 ```bash
 python3 tools/build_timetable.py ld_folder cercanias_folder data/timetable
