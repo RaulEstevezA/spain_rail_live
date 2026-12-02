@@ -2,9 +2,10 @@
  * Fetches and normalizes vehicle snapshots from every configured data source.
  * Every train keeps the same shape regardless of its source:
  * { key, source, trainId, tripIds, latitude, longitude, status, stopId, timestamp,
- *   title, search, details: [[label, value], ...] }
+ *   delay, canceled, title, search, details: [[label, value], ...] }
+ * `delay` is in seconds (negative when early) or null when the source publishes none.
  */
-import { SOURCES, STATUS, UPDATE } from './config.js';
+import { DELAY, SOURCES, STATUS, UPDATE } from './config.js';
 
 const identifier = (value) => typeof value === 'string' && value.trim() ? value.trim() : null;
 
@@ -54,12 +55,40 @@ function parseCercaniasLabel(label) {
   };
 }
 
+const plausibleDelay = (value) =>
+  Number.isInteger(value) && Math.abs(value) <= DELAY.maxPlausible ? value : null;
+
+/**
+ * Reads a Renfe GTFS-Realtime trip updates feed into a Map of trip ID → { delay, canceled }.
+ * The trip-level delay is preferred; otherwise the first stop update's delay applies.
+ * Trip IDs match the ones in the vehicle positions feed of the same service.
+ */
+export function parseDelays(payload) {
+  if (!payload?.header || typeof payload.header !== 'object' || !Array.isArray(payload.entity)) {
+    throw new Error('La respuesta de retrasos no tiene la estructura GTFS esperada.');
+  }
+  const delays = new Map();
+  for (const entity of payload.entity) {
+    const update = entity?.tripUpdate;
+    const tripId = identifier(update?.trip?.tripId);
+    if (!tripId || delays.has(tripId)) continue;
+    const stop = Array.isArray(update.stopTimeUpdate) ? update.stopTimeUpdate[0] : null;
+    delays.set(tripId, {
+      delay: plausibleDelay(update.delay) ??
+        plausibleDelay(stop?.arrival?.delay) ?? plausibleDelay(stop?.departure?.delay),
+      canceled: update.trip.scheduleRelationship === 'CANCELED',
+    });
+  }
+  return delays;
+}
+
 /**
  * Converts a Renfe GTFS-Realtime snapshot into valid, uniquely identified trains.
  * Renfe may publish one vehicle several times with different trip variants or lines,
  * so entries are keyed by vehicle and their trip IDs and lines are merged.
+ * `delays`, from parseDelays(), is optional: without it every delay is null.
  */
-export function normalizeSnapshot(payload, source = 'renfe') {
+export function normalizeSnapshot(payload, source = 'renfe', delays = null) {
   const commuter = source === 'cercanias';
   const prefix = commuter ? 'Cercanías' : 'Renfe';
   const fixTime = SOURCES[source]?.timestampFix === 'madrid-offset'
@@ -108,8 +137,14 @@ export function normalizeSnapshot(payload, source = 'renfe') {
       timestamp: fixTime(identifier(vehicle.timestamp) ?? payload.header.timestamp),
     });
   }
+  let delayed = 0;
   for (const train of trains.values()) {
-    const name = [...train.lines, train.trainId ?? train.tripIds[0] ?? 'sin identificador'].join(' · ');
+    // The first trip variant with a published update gives the train's delay.
+    const update = train.tripIds.map((tripId) => delays?.get(tripId)).find(Boolean);
+    train.delay = update?.delay ?? null;
+    train.canceled = update?.canceled ?? false;
+    if (train.delay !== null) delayed++;
+    const name =[...train.lines, train.trainId ?? train.tripIds[0] ?? 'sin identificador'].join(' · ');
     train.title = prefix + ' · ' + name;
     train.listLabel = prefix + ' · ' + [...train.lines, train.trainId, ...train.tripIds].filter(Boolean).join(' · ');
     train.search = [...train.lines, train.trainId, ...train.tripIds].filter(Boolean).join(' ').toLowerCase();
@@ -126,6 +161,8 @@ export function normalizeSnapshot(payload, source = 'renfe') {
   return {
     trains: [...trains.values()], invalid, duplicates, timestamp, rawTimestamp,
     timestampCorrected: timestamp !== rawTimestamp,
+    // Number of trains with a published delay, or null when no delays were received.
+    delayed: delays ? delayed : null,
   };
 }
 
@@ -178,6 +215,8 @@ export function normalizeFgc(payload) {
     }).filter(Boolean);
     trains.set(key, {
       key, source: 'fgc', trainId: unit, latitude, longitude, tripIds: [],
+      // FGC only says whether a train is on time ("En hora" below), not by how much.
+      delay: null, canceled: false,
       status: stoppedAt ? 'STOPPED_AT' : 'IN_TRANSIT_TO',
       stopId: stoppedAt ?? nextStops[0] ?? null,
       timestamp: null,
@@ -199,16 +238,43 @@ export function normalizeFgc(payload) {
       ],
     });
   }
-  return { trains: [...trains.values()], invalid, duplicates, timestamp: null };
+  return { trains: [...trains.values()], invalid, duplicates, timestamp: null, delayed: null };
 }
 
 const NORMALIZERS = Object.freeze({
-  renfe: (payload) => normalizeSnapshot(payload, 'renfe'),
-  cercanias: (payload) => normalizeSnapshot(payload, 'cercanias'),
+  renfe: (payload, delays) => normalizeSnapshot(payload, 'renfe', delays),
+  cercanias: (payload, delays) => normalizeSnapshot(payload, 'cercanias', delays),
   fgc: normalizeFgc,
 });
 
-/** Requests one snapshot of a source with a deadline and optional caller cancellation. */
+async function requestJson(url, signal) {
+  let response;
+  try {
+    response = await fetch(url, { signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new Error('No se pudo conectar con la API.');
+  }
+  if (!response.ok) {
+    const error = new Error(HTTP_MESSAGES[response.status] ?? 'La API respondió con HTTP ' + response.status + '.');
+    const retry = response.headers.get('Retry-After');
+    error.retryAfter = retry ? Math.max(0, /^\d+$/.test(retry)
+      ? Number(retry) * 1000 : Date.parse(retry) - Date.now()) || 0 : 0;
+    throw error;
+  }
+  try {
+    return await response.json();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new Error('La API devolvió un JSON inválido.');
+  }
+}
+
+/**
+ * Requests one snapshot of a source with a deadline and optional caller cancellation.
+ * Delays are requested alongside the positions; if they fail, the positions are still
+ * returned and the snapshot reports `delayed: null`.
+ */
 export async function fetchSource(sourceId, signal) {
   const request = new AbortController();
   const cancel = () => request.abort();
@@ -216,28 +282,12 @@ export async function fetchSource(sourceId, signal) {
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
   try {
-    let response;
-    try {
-      response = await fetch(SOURCES[sourceId].url, { signal: request.signal });
-    } catch (error) {
-      if (request.signal.aborted) throw error;
-      throw new Error('No se pudo conectar con la API.');
-    }
-    if (!response.ok) {
-      const error = new Error(HTTP_MESSAGES[response.status] ?? 'La API respondió con HTTP ' + response.status + '.');
-      const retry = response.headers.get('Retry-After');
-      error.retryAfter = retry ? Math.max(0, /^\d+$/.test(retry)
-        ? Number(retry) * 1000 : Date.parse(retry) - Date.now()) || 0 : 0;
-      throw error;
-    }
-    let payload;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      if (request.signal.aborted) throw error;
-      throw new Error('La API devolvió un JSON inválido.');
-    }
-    return NORMALIZERS[sourceId](payload);
+    const { url, delaysUrl } = SOURCES[sourceId];
+    const delays = delaysUrl
+      ? requestJson(delaysUrl, request.signal).then(parseDelays).catch(() => null)
+      : Promise.resolve(null);
+    const payload = await requestJson(url, request.signal);
+    return NORMALIZERS[sourceId](payload, await delays);
   } catch (error) {
     if (request.signal.reason?.name === 'TimeoutError') {
       throw new Error('La API tardó demasiado en responder.');
