@@ -22,6 +22,14 @@ export function describeDelay(train) {
   return translate('En hora');
 }
 
+/** Text for a position that has not changed for a while; null otherwise. */
+export function describeStillness(train) {
+  if (!train.still) return null;
+  const minutes = Math.floor(train.still.for / 60000);
+  return (train.still.exact ? translate('Sin cambios desde hace ') : translate('Sin cambios desde hace al menos ')) +
+    minutes + ' min' + (train.still.flagged ? translate(' (podría estar desactualizada)') : '');
+}
+
 // Short marker badge such as "+5": shown only for delays in a flagged band.
 const delayBadge = (train) => delayBand(train.delay) && '+' + Math.round(train.delay / 60);
 
@@ -158,13 +166,13 @@ export function createTrainLayer(map, formatTimestamp) {
   map.on('popupclose', () => queueMicrotask(groupMarkers));
 
   // Changes whenever the marker must be redrawn: status or delay badge.
-  const iconSignature = (train) => train.status + '|' + (delayBadge(train) || '');
+  const iconSignature = (train) => train.status + '|' + (delayBadge(train) || '') + '|' + !!train.still?.flagged;
 
   function icon(train) {
     const { status } = train;
     const badge = delayBadge(train);
     return L.divIcon({
-      className: 'train-marker ' + status,
+      className: 'train-marker ' + status + (train.still?.flagged ? ' train-marker--still' : ''),
       html: '<span class="train-marker__symbol" aria-hidden="true">' +
         '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor">' +
         '<rect x="3" y="1" width="10" height="12" rx="3"/><path d="M3 7h10M6 10h1m2 0h1m-4 3-2 2m6-2 2 2"/>' +
@@ -185,6 +193,7 @@ export function createTrainLayer(map, formatTimestamp) {
       // Only sources that publish delays get the row, so FGC trains do not show it empty.
       ...(SOURCES[train.source].delaysUrl ? [['Retraso', describeDelay(train)]] : []),
       ...train.details,
+      ...(train.still ? [['Posición publicada', describeStillness(train)]] : []),
       ['Latitud', train.latitude], ['Longitud', train.longitude],
       ['Hora indicada por la fuente', train.timestamp ? formatTimestamp(train.timestamp) : null],
     ]) {
@@ -253,7 +262,8 @@ export function createTrainLayer(map, formatTimestamp) {
         }
       }
       entry.train = train;
-      entry.label = [train.title, translate(STATUS[train.status]), describeDelay(train)].filter(Boolean).join(' · ');
+      entry.label = [train.title, translate(STATUS[train.status]), describeDelay(train),
+        train.still?.flagged && describeStillness(train)].filter(Boolean).join(' · ');
       if (entry.marker.isPopupOpen()) entry.marker.getPopup().update();
     }
     groupMarkers();
