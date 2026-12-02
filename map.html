@@ -79,6 +79,7 @@
           <p id="connection" data-en="Loading positions…">Cargando posiciones…</p>
           <dl class="stats">
             <dt data-en="Total trains">Total de trenes</dt><dd id="total">—</dd>
+            <dt data-en="Delayed 3 min or more">Con 3 min o más de retraso</dt><dd id="delayed-total">—</dd>
           </dl>
           <p class="field-hint" id="merge-note"></p>
           <button id="refresh" type="button" data-en="Refresh data">Actualizar datos</button>
@@ -94,6 +95,9 @@
             <p data-field="freshness" data-en="Waiting for the first update.">Esperando la primera recepción.</p>
             <dl class="stats">
               <dt data-en="Trains">Trenes</dt><dd data-field="total">—</dd>
+              <div class="stats__row" data-field="delay-row" hidden>
+                <dt data-en="Published delays">Retrasos publicados</dt><dd data-field="delays">—</dd>
+              </div>
               <dt data-en="Last received">Última recepción</dt><dd data-field="received">—</dd>
               <dt data-en="Source timestamp">Hora indicada por la fuente</dt><dd data-field="source-time">—</dd>
               <div class="stats__row" data-field="raw-row" hidden>
@@ -122,6 +126,12 @@
       <details class="map-legend" open>
         <summary data-en="Legend">Leyenda</summary>
         <dl class="map-legend__list" id="legend"></dl>
+        <p class="map-legend__group">
+          <span class="delay-badge delay-badge--minor delay-badge--inline" aria-hidden="true">+5</span> <span data-en="Delay of 3 to 14 min">Retraso de 3 a 14 min</span>
+        </p>
+        <p class="map-legend__group">
+          <span class="delay-badge delay-badge--major delay-badge--inline" aria-hidden="true">+20</span> <span data-en="Delay of 15 min or more">Retraso de 15 min o más</span>
+        </p>
         <p class="map-legend__group">
           <span class="status-symbol status-symbol--cluster" aria-hidden="true">3</span> <span data-en="Cluster of nearby trains">Grupo de trenes cercanos</span>
         </p>
