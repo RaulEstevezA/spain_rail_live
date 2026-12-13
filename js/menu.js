@@ -36,8 +36,8 @@ function applyLanguage(next) {
   language = next;
   document.documentElement.lang = next;
   document.querySelector('meta[name="description"]').content = next === 'en'
-    ? 'Map of train positions published as open data by Renfe and FGC.'
-    : 'Mapa de las posiciones de tren que publican Renfe y FGC como datos abiertos.';
+    ? 'Technical demo that integrates and visualises live railway data from Renfe and FGC.'
+    : 'Demo técnica que integra y visualiza datos ferroviarios en vivo de Renfe y FGC.';
   languageGroup.setAttribute('aria-label', next === 'en' ? 'Language' : 'Idioma');
   for (const button of languageButtons) {
     button.setAttribute('aria-pressed', String(button.lang === next));
